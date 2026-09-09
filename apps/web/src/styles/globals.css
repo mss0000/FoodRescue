@@ -1,0 +1,3 @@
+/* Global resets. TODO: swap for a design system / Tailwind once frontend-design pass happens */
+* { box-sizing: border-box; }
+body { margin: 0; font-family: system-ui, sans-serif; background: #fafafa; }

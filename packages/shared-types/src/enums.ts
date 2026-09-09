@@ -1,0 +1,63 @@
+// Mirror of backend Prisma enums (apps/backend/prisma/schema.prisma).
+// TODO: generate this file from schema.prisma so front/back never drift.
+export enum UserRole {
+  DONOR = 'DONOR',
+  VOLUNTEER = 'VOLUNTEER',
+  PUBLIC_USER = 'PUBLIC_USER',
+  NGO_ADMIN = 'NGO_ADMIN',
+  NGO_STAFF = 'NGO_STAFF',
+  ORG_REPRESENTATIVE = 'ORG_REPRESENTATIVE',
+  PLATFORM_ADMIN = 'PLATFORM_ADMIN',
+}
+
+export enum FoodType {
+  VEG = 'VEG',
+  NON_VEG = 'NON_VEG',
+}
+
+export enum DonationStatus {
+  CREATED = 'CREATED',
+  PENDING_VERIFICATION = 'PENDING_VERIFICATION',
+  ACCEPTED = 'ACCEPTED',
+  REJECTED = 'REJECTED',
+  PICKUP_ASSIGNED = 'PICKUP_ASSIGNED',
+  PICKED_UP = 'PICKED_UP',
+  RECEIVED_BY_NGO = 'RECEIVED_BY_NGO',
+  IN_INVENTORY = 'IN_INVENTORY',
+  PARTIALLY_ALLOCATED = 'PARTIALLY_ALLOCATED',
+  FULLY_ALLOCATED = 'FULLY_ALLOCATED',
+  SURPLUS_REMAINS = 'SURPLUS_REMAINS',
+  PUBLIC_LISTED = 'PUBLIC_LISTED',
+  EXPIRED = 'EXPIRED',
+  COMPLETED = 'COMPLETED',
+}
+
+export enum PickupStatus {
+  ASSIGNED = 'ASSIGNED',
+  ACCEPTED = 'ACCEPTED',
+  EN_ROUTE = 'EN_ROUTE',
+  ARRIVED = 'ARRIVED',
+  PICKED_UP = 'PICKED_UP',
+  CANCELLED = 'CANCELLED',
+}
+
+export enum DeliveryStatus {
+  ASSIGNED = 'ASSIGNED',
+  ACCEPTED = 'ACCEPTED',
+  EN_ROUTE = 'EN_ROUTE',
+  ARRIVED = 'ARRIVED',
+  DELIVERED = 'DELIVERED',
+  CANCELLED = 'CANCELLED',
+}
+
+export enum ListingMode {
+  FREE = 'FREE',
+  LOW_COST = 'LOW_COST',
+}
+
+export enum OrderStatus {
+  PENDING_PAYMENT = 'PENDING_PAYMENT',
+  CONFIRMED = 'CONFIRMED',
+  PICKED_UP = 'PICKED_UP',
+  CANCELLED = 'CANCELLED',
+}

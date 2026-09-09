@@ -1,0 +1,530 @@
+// SharePlate — Prisma schema
+// Source of truth: SRS section 30 (Database Requirements) + section 27 (Donation State Machine)
+// Chain: DONOR -> DONATION -> NGO -> INVENTORY -> ALLOCATION -> REGISTERED ORG
+//                                        \-> PUBLIC LISTING -> PUBLIC USER
+// Fill in fields marked TODO as each module gets built (phase order in README).
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ---------------------------------------------------------------------------
+// ENUMS
+// ---------------------------------------------------------------------------
+
+enum UserRole {
+  DONOR
+  VOLUNTEER
+  PUBLIC_USER
+  NGO_ADMIN // NGO Operator — full control of NGO dashboard (SRS section 5)
+  NGO_STAFF // Operations / Inventory / Logistics staff — scoped permissions
+  ORG_REPRESENTATIVE // person acting for a RegisteredOrganisation
+  PLATFORM_ADMIN
+}
+
+// FR3 categories — extend as needed
+enum FoodType {
+  VEG
+  NON_VEG
+}
+
+// FR20 / section 27 donation lifecycle. Keep values in this exact chain order.
+enum DonationStatus {
+  CREATED
+  PENDING_VERIFICATION
+  ACCEPTED
+  REJECTED
+  PICKUP_ASSIGNED
+  PICKED_UP
+  RECEIVED_BY_NGO
+  IN_INVENTORY
+  PARTIALLY_ALLOCATED
+  FULLY_ALLOCATED
+  SURPLUS_REMAINS
+  PUBLIC_LISTED
+  EXPIRED
+  COMPLETED
+}
+
+// FR7 pickup status
+enum PickupStatus {
+  ASSIGNED
+  ACCEPTED
+  EN_ROUTE
+  ARRIVED
+  PICKED_UP
+  CANCELLED
+}
+
+// FR12 delivery status
+enum DeliveryStatus {
+  ASSIGNED
+  ACCEPTED
+  EN_ROUTE
+  ARRIVED
+  DELIVERED
+  CANCELLED
+}
+
+enum OrganisationStatus {
+  PENDING_VERIFICATION
+  APPROVED
+  REJECTED
+  SUSPENDED
+}
+
+enum VolunteerVerificationStatus {
+  PENDING
+  VERIFIED
+  REJECTED
+}
+
+// FR14 — how surplus is offered
+enum ListingMode {
+  FREE
+  LOW_COST
+}
+
+enum ClaimStatus {
+  RESERVED
+  PICKED_UP
+  CANCELLED
+  EXPIRED
+}
+
+enum OrderStatus {
+  PENDING_PAYMENT
+  CONFIRMED
+  PICKED_UP
+  CANCELLED
+}
+
+enum NotificationType {
+  DONATION_ACCEPTED
+  PICKUP_ASSIGNED
+  PICKUP_REMINDER
+  PICKUP_COMPLETED
+  FOOD_RECEIVED_BY_NGO
+  ALLOCATION_CREATED
+  DELIVERY_ASSIGNED
+  DELIVERY_COMPLETED
+  ORG_RECEIPT_CONFIRMED
+  PUBLIC_LISTING_CREATED
+  PUBLIC_RESERVATION_CREATED
+  FOOD_NEARING_EXPIRY
+  ORDER_READY_FOR_PICKUP
+}
+
+// FR13 — inventory transaction audit trail (BR15: every movement auditable)
+enum InventoryTxnType {
+  RECEIVED
+  ALLOCATED
+  ALLOCATION_CANCELLED
+  DELIVERED
+  LISTED_PUBLIC
+  PUBLIC_CLAIMED
+  PUBLIC_ORDERED
+  EXPIRED
+  ADJUSTMENT
+}
+
+// ---------------------------------------------------------------------------
+// USER + ROLE PROFILES
+// ---------------------------------------------------------------------------
+
+model User {
+  id            String   @id @default(uuid())
+  name          String
+  email         String   @unique
+  phone         String   @unique
+  passwordHash  String
+  role          UserRole
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  donorProfile      DonorProfile?
+  volunteerProfile  VolunteerProfile?
+  publicUserProfile PublicUserProfile?
+  ngoStaffProfile   NgoStaffProfile?
+
+  notifications Notification[]
+  auditLogs     AuditLog[]
+
+  // TODO: add refreshToken / lastLoginAt once auth module needs session tracking
+}
+
+// FR1 donor registration extras
+model DonorProfile {
+  id        String   @id @default(uuid())
+  userId    String   @unique
+  user      User     @relation(fields: [userId], references: [id])
+  donorType String // e.g. restaurant, household, event, caterer — TODO: consider enum
+  donations Donation[]
+}
+
+// FR1 volunteer registration extras
+model VolunteerProfile {
+  id                   String                      @id @default(uuid())
+  userId               String                      @unique
+  user                 User                        @relation(fields: [userId], references: [id])
+  identificationInfo   String // TODO: replace with structured KYC fields + doc upload ref
+  hasVehicle           Boolean                     @default(false)
+  vehicleInfo          String? // TODO: structured vehicle model when logistics module is built
+  verificationStatus   VolunteerVerificationStatus @default(PENDING)
+  isAvailable          Boolean                     @default(true)
+  assignments          VolunteerAssignment[]
+}
+
+model PublicUserProfile {
+  id     String @id @default(uuid())
+  userId String @unique
+  user   User   @relation(fields: [userId], references: [id])
+
+  claims PublicClaim[]
+  orders PublicOrder[]
+}
+
+// application-level permission profile inside the one Central NGO (SRS section 5)
+model NgoStaffProfile {
+  id       String   @id @default(uuid())
+  userId   String   @unique
+  user     User     @relation(fields: [userId], references: [id])
+  ngoId    String
+  ngo      CentralNGO @relation(fields: [ngoId], references: [id])
+  // role here is redundant with User.role (NGO_ADMIN/NGO_STAFF) but kept for
+  // finer-grained department tagging — TODO: turn into enum (OPERATIONS/INVENTORY/LOGISTICS)
+  department String?
+}
+
+// ---------------------------------------------------------------------------
+// CENTRAL NGO (single row in practice — see SRS section 3 "operational hub")
+// ---------------------------------------------------------------------------
+
+model CentralNGO {
+  id        String   @id @default(uuid())
+  name      String
+  createdAt DateTime @default(now())
+
+  staff         NgoStaffProfile[]
+  organisations RegisteredOrganisation[]
+  donations     Donation[]
+  inventoryItems InventoryItem[]
+  publicListings PublicListing[]
+
+  // TODO: add verification-by-platform-admin fields once admin module is built
+}
+
+// ---------------------------------------------------------------------------
+// REGISTERED ORGANISATIONS (FR9)
+// ---------------------------------------------------------------------------
+
+model RegisteredOrganisation {
+  id               String             @id @default(uuid())
+  ngoId            String
+  ngo              CentralNGO         @relation(fields: [ngoId], references: [id])
+  name             String
+  orgType          String // orphanage / old-age home / shelter / community centre / other
+  contactPerson    String
+  phone            String
+  address          String
+  licenseInfo      String? // registration / license information
+  capacity         Int? // e.g. number of people served
+  status           OrganisationStatus @default(PENDING_VERIFICATION)
+  createdAt        DateTime           @default(now())
+
+  requirements OrganisationRequirement[]
+  allocations  FoodAllocation[]
+  deliveries   Delivery[]
+
+  // TODO: add location lat/lng once maps module is built (FR9 example uses "4 km")
+}
+
+// FR11 — food requests raised by an organisation
+model OrganisationRequirement {
+  id             String                 @id @default(uuid())
+  organisationId String
+  organisation   RegisteredOrganisation @relation(fields: [organisationId], references: [id])
+  foodType       FoodType?
+  quantity       Int
+  requiredBy     DateTime?
+  priority       Int                    @default(0) // higher = more urgent
+  specialNotes   String?
+  createdAt      DateTime               @default(now())
+
+  // TODO: link to FoodAllocation once allocation engine can fulfil requests directly
+}
+
+// ---------------------------------------------------------------------------
+// DONATIONS (FR3, FR4, FR5)
+// ---------------------------------------------------------------------------
+
+model Donation {
+  id               String         @id @default(uuid())
+  donorId          String
+  donor            DonorProfile   @relation(fields: [donorId], references: [id])
+  ngoId            String
+  ngo              CentralNGO     @relation(fields: [ngoId], references: [id])
+
+  foodName         String
+  category         String
+  quantity         Float
+  unit             String // e.g. kg, meals, portions
+  foodType         FoodType
+  preparedAt       DateTime?
+  availableFrom    DateTime
+  expiryAt         DateTime
+  pickupAddress    String
+  pickupLat        Float?
+  pickupLng        Float?
+  notes            String?
+
+  status           DonationStatus @default(CREATED)
+  rejectionReason  String? // filled when status = REJECTED
+
+  createdAt        DateTime       @default(now())
+  updatedAt        DateTime       @updatedAt
+
+  images       DonationImage[]
+  pickup       Pickup?
+  inventoryItem InventoryItem?
+
+  // BR1/BR2: valid + non-expired food only — enforce in donations.service.ts, not just here
+}
+
+model DonationImage {
+  id         String   @id @default(uuid())
+  donationId String
+  donation   Donation @relation(fields: [donationId], references: [id])
+  url        String
+  uploadedAt DateTime @default(now())
+}
+
+// ---------------------------------------------------------------------------
+// LOGISTICS — PICKUP (FR6, FR7)
+// ---------------------------------------------------------------------------
+
+model Pickup {
+  id          String       @id @default(uuid())
+  donationId  String       @unique
+  donation    Donation     @relation(fields: [donationId], references: [id])
+  status      PickupStatus @default(ASSIGNED)
+  proofUrl    String?
+  quantityCollected Float?
+  createdAt   DateTime     @default(now())
+  completedAt DateTime?
+
+  assignments VolunteerAssignment[]
+
+  // BR6: every pickup must be associated with a donation — enforced by required donationId
+}
+
+// covers FR6 volunteer assignment; also reused for delivery assignment (assignmentType)
+model VolunteerAssignment {
+  id            String            @id @default(uuid())
+  volunteerId   String
+  volunteer     VolunteerProfile  @relation(fields: [volunteerId], references: [id])
+  pickupId      String?
+  pickup        Pickup?           @relation(fields: [pickupId], references: [id])
+  deliveryId    String?
+  delivery      Delivery?         @relation(fields: [deliveryId], references: [id])
+  assignedQuantity Float? // for split large-donation assignments (FR6 example)
+  createdAt     DateTime          @default(now())
+
+  // TODO: add distance/eta fields once allocation.engine.ts scoring is implemented
+}
+
+// ---------------------------------------------------------------------------
+// INVENTORY (FR8, FR13) — the central addition vs original SRS
+// ---------------------------------------------------------------------------
+
+model InventoryItem {
+  id           String   @id @default(uuid())
+  donationId   String   @unique
+  donation     Donation @relation(fields: [donationId], references: [id])
+  ngoId        String
+  ngo          CentralNGO @relation(fields: [ngoId], references: [id])
+
+  totalQuantity     Float // original quantity received
+  allocatedQuantity Float @default(0)
+  deliveredQuantity Float @default(0)
+  remainingQuantity Float // totalQuantity - allocatedQuantity, kept in sync by service layer
+
+  expiryAt     DateTime
+  createdAt    DateTime @default(now())
+
+  transactions   InventoryTransaction[]
+  allocations    FoodAllocation[]
+  publicListing  PublicListing?
+
+  // BR9: remainingQuantity must never go negative — enforce in inventory.service.ts
+  // with a DB transaction around every mutation (see FR13 auditable ledger requirement)
+}
+
+// BR15: every movement of food must be auditable — append-only ledger, never edit rows
+model InventoryTransaction {
+  id              String            @id @default(uuid())
+  inventoryItemId String
+  inventoryItem   InventoryItem     @relation(fields: [inventoryItemId], references: [id])
+  type            InventoryTxnType
+  quantity        Float
+  note            String?
+  createdAt       DateTime          @default(now())
+}
+
+// ---------------------------------------------------------------------------
+// ALLOCATION (FR10, FR11) — NGO decides, not donor
+// ---------------------------------------------------------------------------
+
+model FoodAllocation {
+  id              String                 @id @default(uuid())
+  inventoryItemId String
+  inventoryItem   InventoryItem          @relation(fields: [inventoryItemId], references: [id])
+  organisationId  String
+  organisation    RegisteredOrganisation @relation(fields: [organisationId], references: [id])
+  quantity        Float
+  createdAt       DateTime               @default(now())
+
+  delivery Delivery?
+
+  // BR10: same quantity cannot be allocated to two orgs — enforce via transaction that
+  // checks inventoryItem.remainingQuantity before creating this row (allocations.service.ts)
+}
+
+// ---------------------------------------------------------------------------
+// LOGISTICS — DELIVERY (FR12)
+// ---------------------------------------------------------------------------
+
+model Delivery {
+  id             String                 @id @default(uuid())
+  allocationId   String                 @unique
+  allocation     FoodAllocation         @relation(fields: [allocationId], references: [id])
+  organisationId String
+  organisation   RegisteredOrganisation @relation(fields: [organisationId], references: [id])
+  status         DeliveryStatus         @default(ASSIGNED)
+  proofUrl       String?
+  receiptConfirmedAt DateTime? // BR8: every delivery requires receipt confirmation
+  createdAt      DateTime               @default(now())
+  completedAt    DateTime?
+
+  assignments VolunteerAssignment[]
+  distributionRecord DistributionRecord?
+
+  // BR7: every delivery must be associated with an allocation — enforced by required allocationId
+}
+
+// ---------------------------------------------------------------------------
+// PUBLIC MARKETPLACE (FR14, FR15) — final controlled outlet for leftover surplus
+// ---------------------------------------------------------------------------
+
+model PublicListing {
+  id              String        @id @default(uuid())
+  inventoryItemId String        @unique
+  inventoryItem   InventoryItem @relation(fields: [inventoryItemId], references: [id])
+  ngoId           String
+  ngo             CentralNGO    @relation(fields: [ngoId], references: [id])
+
+  mode            ListingMode
+  pricePerUnit    Float? // required when mode = LOW_COST, null when FREE
+  quantity        Float // quantity published (<= inventory remainingQuantity)
+  availableUntil  DateTime
+  maxPerUser      Int? // e.g. "Maximum 2 per user" from FR14 example
+  createdAt       DateTime      @default(now())
+
+  claims PublicClaim[]
+  orders PublicOrder[]
+
+  // BR11: public users can access only food explicitly published here
+  // BR13: reservations/orders must never exceed `quantity` — check in a transaction
+}
+
+// FR15 — free path
+model PublicClaim {
+  id              String            @id @default(uuid())
+  listingId       String
+  listing         PublicListing     @relation(fields: [listingId], references: [id])
+  publicUserId    String
+  publicUser      PublicUserProfile @relation(fields: [publicUserId], references: [id])
+  quantity        Float
+  status          ClaimStatus       @default(RESERVED)
+  createdAt       DateTime          @default(now())
+  pickedUpAt      DateTime?
+}
+
+// FR15 — paid path
+model PublicOrder {
+  id              String            @id @default(uuid())
+  listingId       String
+  listing         PublicListing     @relation(fields: [listingId], references: [id])
+  publicUserId    String
+  publicUser      PublicUserProfile @relation(fields: [publicUserId], references: [id])
+  quantity        Float
+  totalPrice      Float
+  status          OrderStatus       @default(PENDING_PAYMENT)
+  createdAt       DateTime          @default(now())
+  pickedUpAt      DateTime?
+
+  // TODO: add payment gateway reference fields once payments are wired up (phase 4+)
+}
+
+// ---------------------------------------------------------------------------
+// DISTRIBUTION RECORDS (FR16) — BR16: immutable once confirmed
+// ---------------------------------------------------------------------------
+
+model DistributionRecord {
+  id          String   @id @default(uuid())
+  deliveryId  String?  @unique
+  delivery    Delivery? @relation(fields: [deliveryId], references: [id])
+  location    String?
+  quantity    Float
+  distributedAt DateTime @default(now())
+
+  // BR16: do not add update logic for this model once a record is confirmed —
+  // corrections should be a new adjustment row referencing this one, not an edit.
+}
+
+// ---------------------------------------------------------------------------
+// TRACKING (FR17) — kept lightweight; live position stream goes through Redis/WS,
+// this table is for the persisted trail only.
+// ---------------------------------------------------------------------------
+
+model TrackingEvent {
+  id          String   @id @default(uuid())
+  assignmentId String? // references VolunteerAssignment.id — TODO: make FK once gateway is built
+  lat         Float
+  lng         Float
+  recordedAt  DateTime @default(now())
+}
+
+// ---------------------------------------------------------------------------
+// NOTIFICATIONS (FR18)
+// ---------------------------------------------------------------------------
+
+model Notification {
+  id        String           @id @default(uuid())
+  userId    String
+  user      User             @relation(fields: [userId], references: [id])
+  type      NotificationType
+  message   String
+  isRead    Boolean          @default(false)
+  createdAt DateTime         @default(now())
+}
+
+// ---------------------------------------------------------------------------
+// AUDIT LOG (cross-cutting, BR15)
+// ---------------------------------------------------------------------------
+
+model AuditLog {
+  id        String   @id @default(uuid())
+  userId    String?
+  user      User?    @relation(fields: [userId], references: [id])
+  action    String
+  entity    String
+  entityId  String
+  metadata  Json?
+  createdAt DateTime @default(now())
+}
