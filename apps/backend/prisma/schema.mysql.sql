@@ -390,3 +390,4 @@ CREATE TABLE audit_logs (
     FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE SET NULL,
     INDEX idx_audit_entity (entity, entity_id)
 ) ENGINE=InnoDB;
+

@@ -98,3 +98,4 @@ export enum InventoryTxnType {
   EXPIRED = 'EXPIRED',
   ADJUSTMENT = 'ADJUSTMENT',
 }
+

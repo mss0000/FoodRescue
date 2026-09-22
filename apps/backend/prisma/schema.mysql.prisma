@@ -377,3 +377,4 @@ model AuditLog {
   details   String?  @db.Text
   createdAt DateTime @default(now())
 }
+
