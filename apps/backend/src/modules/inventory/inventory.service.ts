@@ -1,6 +1,3 @@
-// FR8 — NGO receipt turns a picked-up donation into an InventoryItem.
-// FR13 — every quantity movement recorded as an append-only InventoryTransaction (BR15).
-// BR9 — remainingQuantity must never go negative; always mutate inside a transaction.
 import { Injectable, BadRequestException, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../../database/prisma.service';
 import { InventoryRepository } from './inventory.repository';
@@ -12,32 +9,105 @@ export class InventoryService {
     private inventoryRepo: InventoryRepository,
   ) {}
 
-  // Call once Pickup.status becomes PICKED_UP (logistics module) — FR8.
-  async receiveFromDonation(donationId: string, ngoId: string, quantity: number, expiryAt: Date) {
+  async receiveFromDonation(donationId: string, ngoId: string, quantity: number, unit: string, expiryAt: Date) {
     return this.prisma.$transaction(async (tx) => {
       const item = await tx.inventoryItem.create({
-        data: { donationId, ngoId, totalQuantity: quantity, remainingQuantity: quantity, expiryAt },
+        data: {
+          donationId,
+          ngoId,
+          totalQuantity: quantity,
+          availableQuantity: quantity,
+          allocatedQuantity: 0,
+          deliveredQuantity: 0,
+          distributedQuantity: 0,
+          remainingQuantity: quantity,
+          unit,
+          expiryAt,
+          status: 'AVAILABLE',
+        },
       });
-      await tx.inventoryTransaction.create({ data: { inventoryItemId: item.id, type: 'RECEIVED', quantity } });
-      // TODO: bump Donation.status -> IN_INVENTORY here (donations module)
+      await tx.inventoryTransaction.create({
+        data: {
+          inventoryItemId: item.id,
+          type: 'RECEIVED',
+          quantity,
+          unit,
+          note: 'Donation received into inventory ledger',
+        },
+      });
       return item;
     });
   }
 
-  // Called by allocations.service.ts inside its own flow — BR9/BR10 enforced here.
   async reserveForAllocation(inventoryItemId: string, quantity: number) {
     return this.prisma.$transaction(async (tx) => {
       const item = await tx.inventoryItem.findUnique({ where: { id: inventoryItemId } });
       if (!item) throw new NotFoundException('Inventory item not found');
-      if (item.remainingQuantity < quantity) throw new BadRequestException('Not enough remaining quantity');
+      if (item.remainingQuantity < quantity) {
+        throw new BadRequestException(`Insufficient remaining quantity. Available: ${item.remainingQuantity}, Requested: ${quantity}`);
+      }
 
       const updated = await tx.inventoryItem.update({
         where: { id: inventoryItemId },
-        data: { allocatedQuantity: { increment: quantity }, remainingQuantity: { decrement: quantity } },
+        data: {
+          allocatedQuantity: { increment: quantity },
+          availableQuantity: { decrement: quantity },
+          remainingQuantity: { decrement: quantity },
+          status: item.remainingQuantity - quantity <= 0 ? 'FULLY_ALLOCATED' : 'PARTIALLY_ALLOCATED',
+        },
       });
-      await tx.inventoryTransaction.create({ data: { inventoryItemId, type: 'ALLOCATED', quantity } });
+
+      await tx.inventoryTransaction.create({
+        data: {
+          inventoryItemId,
+          type: 'ALLOCATED',
+          quantity,
+          unit: item.unit,
+          note: `Allocated ${quantity} ${item.unit} to recipient organisation`,
+        },
+      });
+
       return updated;
     });
+  }
+
+  async adjust(inventoryItemId: string, type: 'DAMAGED' | 'EXPIRED' | 'ADJUSTMENT', quantity: number, note: string) {
+    return this.prisma.$transaction(async (tx) => {
+      const item = await tx.inventoryItem.findUnique({ where: { id: inventoryItemId } });
+      if (!item) throw new NotFoundException('Inventory item not found');
+      if (item.remainingQuantity < quantity) {
+        throw new BadRequestException('Cannot deduct more than remaining inventory quantity');
+      }
+
+      const updateData: any = {
+        remainingQuantity: { decrement: quantity },
+        availableQuantity: { decrement: quantity },
+      };
+
+      if (type === 'DAMAGED') updateData.damagedQuantity = { increment: quantity };
+      if (type === 'EXPIRED') updateData.expiredQuantity = { increment: quantity };
+
+      const updated = await tx.inventoryItem.update({
+        where: { id: inventoryItemId },
+        data: updateData,
+      });
+
+      await tx.inventoryTransaction.create({
+        data: {
+          inventoryItemId,
+          type,
+          quantity,
+          unit: item.unit,
+          note,
+        },
+      });
+
+      return updated;
+    });
+  }
+
+  findAll() {
+    return this.inventoryRepo.findAll();
   }
 
   listAvailable() {
@@ -45,13 +115,10 @@ export class InventoryService {
   }
 
   listExpiringWithin(minutes: number) {
-    return this.inventoryRepo.findExpiringWithin(minutes); // FR18/FR19
+    return this.inventoryRepo.findExpiringWithin(minutes);
   }
 
   getById(id: string) {
     return this.inventoryRepo.findById(id);
   }
-
-  // TODO: markExpired() — scheduled job flipping stale items and writing an EXPIRED
-  // InventoryTransaction (BR2, FR18).
 }

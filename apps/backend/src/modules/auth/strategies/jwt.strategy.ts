@@ -21,6 +21,6 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
 
   async validate(payload: JwtPayload) {
     // TODO: optionally re-fetch the user here to reject deactivated/deleted accounts
-    return { userId: payload.sub, role: payload.role, email: payload.email };
+    return { id: payload.sub, userId: payload.sub, role: payload.role, email: payload.email };
   }
 }

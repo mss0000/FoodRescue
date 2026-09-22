@@ -1,3 +1,28 @@
-/* Global resets. TODO: swap for a design system / Tailwind once frontend-design pass happens */
-* { box-sizing: border-box; }
-body { margin: 0; font-family: system-ui, sans-serif; background: #fafafa; }
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  body {
+    @apply bg-slate-50 text-slate-900 antialiased font-sans min-h-screen selection:bg-brand-100 selection:text-brand-900;
+  }
+}
+
+/* Custom glassmorphic and status styles */
+.glass-panel {
+  background: rgba(255, 255, 255, 0.85);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+}
+
+.badge-urgent {
+  @apply bg-red-100 text-red-700 border border-red-300 animate-pulse;
+}
+
+.badge-high {
+  @apply bg-amber-100 text-amber-800 border border-amber-300;
+}
+
+.badge-normal {
+  @apply bg-emerald-100 text-emerald-800 border border-emerald-300;
+}

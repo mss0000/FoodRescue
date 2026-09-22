@@ -2,12 +2,17 @@
   "name": "shareplate",
   "private": true,
   "version": "0.1.0",
-  "workspaces": ["apps/*", "packages/*"],
+  "workspaces": [
+    "apps/*"
+  ],
   "scripts": {
-    "dev:backend": "pnpm --filter backend start:dev",
-    "dev:web": "pnpm --filter web dev",
-    "prisma:generate": "pnpm --filter backend prisma generate",
-    "prisma:migrate": "pnpm --filter backend prisma migrate dev",
-    "prisma:seed": "pnpm --filter backend seed"
+    "install:all": "npm install",
+    "start:backend": "npm --workspace=backend run start:dev",
+    "build:backend": "npm --workspace=backend run build",
+    "dev:web": "npm --workspace=web run dev",
+    "build:web": "npm --workspace=web run build",
+    "prisma:generate": "npm --workspace=backend run prisma:generate",
+    "prisma:push": "npm --workspace=backend run prisma:push",
+    "prisma:seed": "npm --workspace=backend run seed"
   }
 }
