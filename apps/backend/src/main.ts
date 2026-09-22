@@ -1,7 +1,9 @@
-// App entrypoint. Boots Nest, applies global validation + CORS, starts HTTP listener.
 import { NestFactory } from '@nestjs/core';
 import { ValidationPipe } from '@nestjs/common';
 import { AppModule } from './app.module';
+import * as express from 'express';
+import * as path from 'path';
+import * as fs from 'fs';
 
 async function bootstrap() {
   const app = await NestFactory.create(AppModule);
@@ -10,16 +12,28 @@ async function bootstrap() {
     new ValidationPipe({
       whitelist: true,
       transform: true,
+      transformOptions: { enableImplicitConversion: true },
     }),
   );
 
-  app.enableCors({ origin: process.env.FRONTEND_URL || '*' });
+  app.enableCors({
+    origin: '*',
+    methods: 'GET,HEAD,PUT,PATCH,POST,DELETE,OPTIONS',
+    credentials: true,
+  });
 
-  // TODO: app.useGlobalFilters(new HttpExceptionFilter()) — see common/filters
-  // TODO: app.setGlobalPrefix('api') if you want everything under /api/*
+  // Global prefix for all REST APIs
+  app.setGlobalPrefix('api');
+
+  // Ensure uploads directory exists and serve it statically
+  const uploadsDir = path.join(process.cwd(), 'uploads');
+  if (!fs.existsSync(uploadsDir)) {
+    fs.mkdirSync(uploadsDir, { recursive: true });
+  }
+  app.use('/uploads', express.static(uploadsDir));
 
   const port = process.env.PORT || 3000;
   await app.listen(port);
-  console.log(`SharePlate backend running on port ${port}`);
+  console.log(`🚀 SharePlate backend running on http://localhost:${port}/api`);
 }
 bootstrap();

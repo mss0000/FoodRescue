@@ -1,58 +1,73 @@
-import { Body, Controller, Param, Patch, Post, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, Param, Patch, Post, Query, UseGuards } from '@nestjs/common';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
-import { RolesGuard } from '../../common/guards/roles.guard';
-import { Roles } from '../../common/decorators/roles.decorator';
-import { LogisticsService } from './logistics.service';
-import { UpdatePickupStatusDto } from './dto/update-pickup-status.dto';
-import { UpdateDeliveryStatusDto } from './dto/update-delivery-status.dto';
+import { CurrentUser } from '../../common/decorators/current-user.decorator';
+import { DeliveryService } from './delivery.service';
 
-@Controller('logistics')
+@Controller('deliveries')
 export class LogisticsController {
-  constructor(private logistics: LogisticsService) {}
+  constructor(private deliveryService: DeliveryService) {}
 
-  // FR6
-  @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('NGO_ADMIN', 'NGO_STAFF')
-  @Post('pickups/:donationId/assign')
-  assignPickup(@Param('donationId') donationId: string) {
-    return this.logistics.pickups.assignVolunteer(donationId);
+  @Get()
+  listAll(@Query('status') status?: string) {
+    return this.deliveryService.listAll(status);
   }
 
-  // FR7
-  @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('VOLUNTEER')
-  @Patch('pickups/:pickupId/status')
-  updatePickupStatus(@Param('pickupId') pickupId: string, @Body() dto: UpdatePickupStatusDto) {
-    return this.logistics.pickups.updateStatus(pickupId, dto);
+  @Get('available')
+  listAvailable() {
+    return this.deliveryService.listAvailableForVolunteers();
   }
 
-  // FR12
-  @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('NGO_ADMIN', 'NGO_STAFF')
-  @Post('deliveries/:allocationId')
-  createDelivery(@Param('allocationId') allocationId: string, @Body() body: { organisationId: string }) {
-    return this.logistics.deliveries.create(allocationId, body.organisationId);
+  @UseGuards(JwtAuthGuard)
+  @Get('my-tasks')
+  listMyTasks(@CurrentUser() user: any) {
+    return this.deliveryService.listForVolunteer(user.id || user.userId);
   }
 
-  @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('NGO_ADMIN', 'NGO_STAFF')
-  @Post('deliveries/:deliveryId/assign')
-  assignDelivery(@Param('deliveryId') deliveryId: string, @Body() body: { volunteerId: string }) {
-    return this.logistics.deliveries.assignVolunteer(deliveryId, body.volunteerId);
+  @Get(':id')
+  getOne(@Param('id') id: string) {
+    return this.deliveryService.getById(id);
   }
 
-  @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('VOLUNTEER')
-  @Patch('deliveries/:deliveryId/status')
-  updateDeliveryStatus(@Param('deliveryId') deliveryId: string, @Body() dto: UpdateDeliveryStatusDto) {
-    return this.logistics.deliveries.updateStatus(deliveryId, dto);
+  @UseGuards(JwtAuthGuard)
+  @Post(':id/assign-volunteer')
+  assignVolunteer(
+    @Param('id') id: string,
+    @Body() body: { volunteerId: string; notes?: string },
+  ) {
+    return this.deliveryService.assignVolunteer(id, body.volunteerId, body.notes);
   }
 
-  // BR8
-  @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('ORG_REPRESENTATIVE')
-  @Patch('deliveries/:deliveryId/confirm-receipt')
-  confirmReceipt(@Param('deliveryId') deliveryId: string) {
-    return this.logistics.deliveries.confirmReceipt(deliveryId);
+  @UseGuards(JwtAuthGuard)
+  @Post('assignments/:assignmentId/respond')
+  respondToTask(
+    @Param('assignmentId') assignmentId: string,
+    @Body('accept') accept: boolean,
+  ) {
+    return this.deliveryService.respondToTask(assignmentId, accept);
+  }
+
+  @UseGuards(JwtAuthGuard)
+  @Patch(':id/status')
+  updateStatus(
+    @Param('id') id: string,
+    @Body() body: { status: string; notes?: string },
+  ) {
+    return this.deliveryService.updateStatus(id, body.status, body.notes);
+  }
+
+  @UseGuards(JwtAuthGuard)
+  @Post(':id/proof')
+  uploadProof(
+    @Param('id') id: string,
+    @Body() body: { fileUrl: string; notes?: string; signatureName?: string; volunteerId?: string },
+    @CurrentUser() user: any,
+  ) {
+    return this.deliveryService.uploadProofOfDelivery(
+      id,
+      body.volunteerId || user.id,
+      body.fileUrl,
+      body.notes,
+      body.signatureName,
+    );
   }
 }

@@ -1,8 +1,7 @@
-import { IsEnum, IsOptional, IsNumber, IsString } from 'class-validator';
-import { PickupStatus } from '@prisma/client';
+import { IsOptional, IsNumber, IsString } from 'class-validator';
 
 export class UpdatePickupStatusDto {
-  @IsEnum(PickupStatus) status: PickupStatus;
+  @IsString() status: string;
   @IsOptional() @IsNumber() quantityCollected?: number;
   @IsOptional() @IsString() proofUrl?: string;
 }

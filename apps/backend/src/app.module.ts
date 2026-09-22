@@ -1,6 +1,3 @@
-// Root module. Modular monolith (SRS section 31) — one process, clean module boundaries.
-// Add new feature modules here as they're implemented; keep the phase grouping so the
-// build order in README.md stays obvious at a glance.
 import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import { configuration } from './config/configuration';
@@ -23,10 +20,8 @@ import { OrganisationsModule } from './modules/organisations/organisations.modul
 import { AllocationsModule } from './modules/allocations/allocations.module';
 
 import { MarketplaceModule } from './modules/marketplace/marketplace.module';
-import { OrdersModule } from './modules/orders/orders.module';
 
 import { NotificationsModule } from './modules/notifications/notifications.module';
-import { TrackingModule } from './modules/tracking/tracking.module';
 import { UploadsModule } from './modules/uploads/uploads.module';
 import { ReportsModule } from './modules/reports/reports.module';
 import { AdminModule } from './modules/admin/admin.module';
@@ -37,29 +32,19 @@ import { AdminModule } from './modules/admin/admin.module';
     PrismaModule,
     RedisModule,
 
-    // PHASE 1
+    // Core Domain Modules
     AuthModule,
     UsersModule,
     DonorsModule,
     DonationsModule,
-
-    // PHASE 2
     NgoModule,
     VolunteersModule,
     LogisticsModule,
     InventoryModule,
-
-    // PHASE 3
     OrganisationsModule,
     AllocationsModule,
-
-    // PHASE 4
     MarketplaceModule,
-    OrdersModule,
-
-    // PHASE 5
     NotificationsModule,
-    TrackingModule,
     UploadsModule,
     ReportsModule,
     AdminModule,

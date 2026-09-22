@@ -1,43 +1,92 @@
-// FR1 volunteer profile + BR5 (volunteers must be verified before assignment).
-// The actual pickup/delivery assignment mechanics live in logistics.module.ts —
-// this module only owns the volunteer's own profile/verification/availability state.
 import { Injectable, ConflictException, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../../database/prisma.service';
-import { CreateVolunteerProfileDto } from './dto/create-volunteer-profile.dto';
 
 @Injectable()
 export class VolunteersService {
   constructor(private prisma: PrismaService) {}
 
-  async createProfile(userId: string, dto: CreateVolunteerProfileDto) {
-    const existing = await this.prisma.volunteerProfile.findUnique({ where: { userId } });
-    if (existing) throw new ConflictException('Volunteer profile already exists for this user');
-
-    return this.prisma.volunteerProfile.create({
-      data: {
-        userId,
-        identificationInfo: dto.identificationInfo,
-        hasVehicle: dto.hasVehicle ?? false,
-        vehicleInfo: dto.vehicleInfo,
+  async getProfile(userIdOrVolId: string) {
+    const profile = await this.prisma.volunteerProfile.findFirst({
+      where: { OR: [{ id: userIdOrVolId }, { userId: userIdOrVolId }] },
+      include: {
+        user: { select: { name: true, email: true, phone: true } },
+        assignments: {
+          include: {
+            delivery: {
+              include: {
+                organisation: true,
+                allocation: { include: { inventoryItem: { include: { donation: true } } } },
+                proofsOfDelivery: true,
+              },
+            },
+          },
+          orderBy: { assignedAt: 'desc' },
+        },
       },
     });
-  }
 
-  async setAvailability(userId: string, isAvailable: boolean) {
-    const profile = await this.prisma.volunteerProfile.findUnique({ where: { userId } });
     if (!profile) throw new NotFoundException('Volunteer profile not found');
-    return this.prisma.volunteerProfile.update({ where: { userId }, data: { isAvailable } });
+    return profile;
   }
 
-  // BR5 — NGO staff verify a volunteer before they can be assigned tasks
-  async verify(volunteerProfileId: string, approve: boolean) {
+  async updateProfile(userIdOrVolId: string, data: { vehicleType?: string; vehicleCapacity?: string; hasVehicle?: boolean; identificationInfo?: string; isAvailable?: boolean }) {
+    const profile = await this.prisma.volunteerProfile.findFirst({
+      where: { OR: [{ id: userIdOrVolId }, { userId: userIdOrVolId }] },
+    });
+    if (!profile) throw new NotFoundException('Volunteer profile not found');
+
     return this.prisma.volunteerProfile.update({
-      where: { id: volunteerProfileId },
-      data: { verificationStatus: approve ? 'VERIFIED' : 'REJECTED' },
+      where: { id: profile.id },
+      data,
     });
   }
 
-  listPendingVerification() {
-    return this.prisma.volunteerProfile.findMany({ where: { verificationStatus: 'PENDING' } });
+  async setAvailability(userIdOrVolId: string, isAvailable: boolean) {
+    const profile = await this.prisma.volunteerProfile.findFirst({
+      where: { OR: [{ id: userIdOrVolId }, { userId: userIdOrVolId }] },
+    });
+    if (!profile) throw new NotFoundException('Volunteer profile not found');
+
+    return this.prisma.volunteerProfile.update({
+      where: { id: profile.id },
+      data: { isAvailable },
+    });
+  }
+
+  listAvailable() {
+    return this.prisma.volunteerProfile.findMany({
+      where: { isAvailable: true, verificationStatus: 'VERIFIED' },
+      include: { user: { select: { name: true, email: true, phone: true } } },
+    });
+  }
+
+  listAll() {
+    return this.prisma.volunteerProfile.findMany({
+      include: { user: { select: { name: true, email: true, phone: true } } },
+      orderBy: { id: 'desc' },
+    });
+  }
+
+  async verify(volunteerProfileId: string, approve: boolean) {
+    const profile = await this.prisma.volunteerProfile.update({
+      where: { id: volunteerProfileId },
+      data: { verificationStatus: approve ? 'VERIFIED' : 'REJECTED' },
+      include: { user: true },
+    });
+
+    if (profile.userId) {
+      await this.prisma.notification.create({
+        data: {
+          userId: profile.userId,
+          title: approve ? 'Volunteer Application Approved!' : 'Volunteer Application Status',
+          message: approve
+            ? 'You are now verified! You can view and accept food delivery rescue tasks.'
+            : 'Your volunteer application was not approved at this time.',
+          type: 'GENERAL',
+        },
+      });
+    }
+
+    return profile;
   }
 }

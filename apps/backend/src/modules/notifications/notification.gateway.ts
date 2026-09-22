@@ -1,21 +1,10 @@
-// FR18 — live-push companion to notifications.service.ts. Volunteer/NGO/org/public
-// clients join a room named after their userId on connect, then receive pushes here.
-// TODO: authenticate the socket handshake (verify JWT) before trusting the joined room.
-import { WebSocketGateway, WebSocketServer, SubscribeMessage, MessageBody, ConnectedSocket } from '@nestjs/websockets';
-import { Server, Socket } from 'socket.io';
-import { Injectable } from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
 
 @Injectable()
-@WebSocketGateway({ cors: true, namespace: '/notifications' })
 export class NotificationGateway {
-  @WebSocketServer() server: Server;
+  private readonly logger = new Logger(NotificationGateway.name);
 
-  @SubscribeMessage('join')
-  handleJoin(@MessageBody() userId: string, @ConnectedSocket() client: Socket) {
-    client.join(userId);
-  }
-
-  pushToUser(userId: string, payload: unknown) {
-    this.server.to(userId).emit('notification:new', payload);
+  pushToUser(userId: string, payload: any) {
+    this.logger.log(`[Notification to ${userId}]: ${payload?.title || payload?.message || 'New notification'}`);
   }
 }

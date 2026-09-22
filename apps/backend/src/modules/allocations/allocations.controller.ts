@@ -1,7 +1,5 @@
 import { Body, Controller, Get, Param, Post, UseGuards } from '@nestjs/common';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
-import { RolesGuard } from '../../common/guards/roles.guard';
-import { Roles } from '../../common/decorators/roles.decorator';
 import { AllocationsService } from './allocations.service';
 import { AllocationService } from './allocation.service';
 import { CreateAllocationDto } from './dto/create-allocation.dto';
@@ -10,25 +8,28 @@ import { CreateAllocationDto } from './dto/create-allocation.dto';
 export class AllocationsController {
   constructor(
     private allocationsService: AllocationsService,
-    private allocationService: AllocationService, // the scoring engine
+    private allocationService: AllocationService,
   ) {}
 
-  @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('NGO_ADMIN', 'NGO_STAFF')
+  @UseGuards(JwtAuthGuard)
   @Post()
   create(@Body() dto: CreateAllocationDto) {
     return this.allocationsService.create(dto);
   }
 
-  @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('NGO_ADMIN', 'NGO_STAFF')
+  @UseGuards(JwtAuthGuard)
   @Get('suggest/:inventoryItemId')
   suggest(@Param('inventoryItemId') inventoryItemId: string) {
     return this.allocationService.suggestOrganisations(inventoryItemId);
   }
 
-  @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('NGO_ADMIN', 'NGO_STAFF', 'ORG_REPRESENTATIVE')
+  @UseGuards(JwtAuthGuard)
+  @Get()
+  listAll() {
+    return this.allocationsService.findAll();
+  }
+
+  @UseGuards(JwtAuthGuard)
   @Get('organisation/:organisationId')
   listForOrganisation(@Param('organisationId') organisationId: string) {
     return this.allocationsService.listForOrganisation(organisationId);

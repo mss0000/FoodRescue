@@ -1,17 +1,17 @@
-import { Controller, Get, UseGuards } from '@nestjs/common';
-import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
-import { RolesGuard } from '../../common/guards/roles.guard';
-import { Roles } from '../../common/decorators/roles.decorator';
+import { Controller, Get, Param } from '@nestjs/common';
 import { ReportsService } from './reports.service';
 
 @Controller('reports')
-@UseGuards(JwtAuthGuard, RolesGuard)
-@Roles('NGO_ADMIN', 'PLATFORM_ADMIN')
 export class ReportsController {
   constructor(private reportsService: ReportsService) {}
 
-  @Get('summary')
-  summary() {
-    return this.reportsService.summary();
+  @Get('impact')
+  getImpact() {
+    return this.reportsService.getImpactSummary();
+  }
+
+  @Get('traceability/:donationId')
+  getTraceability(@Param('donationId') donationId: string) {
+    return this.reportsService.getDonationTraceability(donationId);
   }
 }

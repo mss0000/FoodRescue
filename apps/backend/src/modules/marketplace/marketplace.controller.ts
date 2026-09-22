@@ -1,41 +1,39 @@
-import { Body, Controller, Get, Post, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, Param, Post, Query, UseGuards } from '@nestjs/common';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
-import { RolesGuard } from '../../common/guards/roles.guard';
-import { Roles } from '../../common/decorators/roles.decorator';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { MarketplaceService } from './marketplace.service';
-import { CreateListingDto } from './dto/create-listing.dto';
-import { CreateClaimDto } from './dto/create-claim.dto';
-import { CreateOrderDto } from './dto/create-order.dto';
 
-@Controller('marketplace')
+@Controller('public-listings')
 export class MarketplaceController {
   constructor(private marketplaceService: MarketplaceService) {}
 
-  @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('NGO_ADMIN', 'NGO_STAFF')
-  @Post('listings')
-  publish(@Body() dto: CreateListingDto) {
-    return this.marketplaceService.publish('seed-central-ngo', dto); // TODO: real NGO lookup
+  @Get()
+  browse(
+    @Query('mode') mode?: string,
+    @Query('category') category?: string,
+    @Query('search') search?: string,
+  ) {
+    return this.marketplaceService.browse({ mode, category, search });
   }
 
-  // FR14/FR19 — public browse, no auth required
-  @Get('listings')
-  browse() {
-    return this.marketplaceService.browse();
+  @Get(':id')
+  getOne(@Param('id') id: string) {
+    return this.marketplaceService.getById(id);
   }
 
-  @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('PUBLIC_USER')
-  @Post('claims')
-  claim(@CurrentUser() user: any, @Body() dto: CreateClaimDto) {
-    return this.marketplaceService.claim(user.userId, dto);
+  @UseGuards(JwtAuthGuard)
+  @Post()
+  publish(@Body() body: any) {
+    return this.marketplaceService.publish(body.ngoId || 'seed-central-ngo', body);
   }
 
-  @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('PUBLIC_USER')
-  @Post('orders')
-  order(@CurrentUser() user: any, @Body() dto: CreateOrderDto) {
-    return this.marketplaceService.order(user.userId, dto);
+  @UseGuards(JwtAuthGuard)
+  @Post(':id/claim')
+  claim(
+    @Param('id') listingId: string,
+    @Body('quantity') quantity: number,
+    @CurrentUser() user: any,
+  ) {
+    return this.marketplaceService.claim(user.id || user.userId, { listingId, quantity });
   }
 }
