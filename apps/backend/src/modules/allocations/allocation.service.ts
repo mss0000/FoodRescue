@@ -1,5 +1,19 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
+import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../database/prisma.service';
+
+type OrganisationForScoring = Prisma.RegisteredOrganisationGetPayload<{
+  include: {
+    foodRequests: {
+      where: {
+        status: {
+          in: ['PENDING', 'PARTIALLY_FULFILLED'],
+        },
+      };
+    };
+    beneficiaryGroups: true;
+  };
+}>;
 
 export interface SmartMatchResult {
   organisation: any;
@@ -21,7 +35,7 @@ export class AllocationService {
     });
     if (!item) throw new NotFoundException('Inventory item not found');
 
-    const organisations = await this.prisma.registeredOrganisation.findMany({
+    const organisations: OrganisationForScoring[] = await this.prisma.registeredOrganisation.findMany({
       where: { verificationStatus: 'APPROVED' },
       include: {
         foodRequests: { where: { status: { in: ['PENDING', 'PARTIALLY_FULFILLED'] } } },
@@ -32,7 +46,7 @@ export class AllocationService {
     const now = Date.now();
     const hoursToExpiry = Math.max(0, (new Date(item.expiryAt).getTime() - now) / (3600 * 1000));
 
-    const scored = organisations.map((org) => {
+    const scored = organisations.map((org: OrganisationForScoring): SmartMatchResult => {
       let score = 40; // Base score
       const reasons: string[] = [];
 
