@@ -1,4 +1,4 @@
-import { ConflictException, Injectable, NotFoundException, UnauthorizedException } from '@nestjs/common';
+import { ConflictException, ForbiddenException, Injectable, NotFoundException, UnauthorizedException } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import * as bcrypt from 'bcryptjs';
 import { AuthRepository } from './auth.repository';
@@ -17,8 +17,9 @@ export class AuthService {
   ) {}
 
   async register(dto: RegisterDto) {
-    const existing = await this.authRepository.findByEmailOrPhone(dto.email);
-    if (existing) throw new ConflictException('User with this email or phone already exists');
+    const email = dto.email.trim().toLowerCase();
+    const existing = await this.authRepository.findByEmailOrPhone(email);
+    if (existing) throw new ConflictException('User with this email already exists');
 
     const passwordHash = await bcrypt.hash(dto.password, SALT_ROUNDS);
     
@@ -27,8 +28,7 @@ export class AuthService {
       const newUser = await tx.user.create({
         data: {
           name: dto.name,
-          email: dto.email,
-          phone: dto.phone,
+          email,
           passwordHash,
           role: dto.role,
         },
@@ -52,7 +52,6 @@ export class AuthService {
               ngoId: ngo.id,
               name: dto.name,
               contactPerson: dto.name,
-              phone: dto.phone || '+1-555-0000',
               address: 'Registered Address',
             },
           });
@@ -81,7 +80,10 @@ export class AuthService {
   }
 
   async login(dto: LoginDto) {
-    const user = await this.authRepository.findByEmailOrPhone(dto.identifier);
+    const identifier = dto.identifier.trim();
+    const user = await this.authRepository.findByEmailOrPhone(
+      identifier.includes('@') ? identifier.toLowerCase() : identifier,
+    );
     if (!user) throw new UnauthorizedException('Invalid credentials');
 
     const passwordOk = await bcrypt.compare(dto.password, user.passwordHash);
@@ -91,6 +93,10 @@ export class AuthService {
   }
 
   async quickLogin(role: string) {
+    if (process.env.ENABLE_DEMO_AUTH !== 'true') {
+      throw new ForbiddenException('Demo authentication is disabled');
+    }
+
     let user = await this.authRepository.findFirstByRole(role);
     if (!user) {
       // Fallback search by role alias or find first user

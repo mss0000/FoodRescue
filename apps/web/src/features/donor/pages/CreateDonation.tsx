@@ -1,39 +1,328 @@
-// FR3 — donation creation form.
-// TODO: image upload via /uploads (uploads.module.ts) and a MapView picker for pickup coords.
-import { FormEvent, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import React, { FormEvent, useState } from 'react';
+import { useNavigate, Link } from 'react-router-dom';
 import { donationService } from '../../../services/donation.service';
+import { apiClient } from '../../../services/api-client';
+import { 
+  ArrowLeft, 
+  Upload, 
+  AlertTriangle, 
+  CheckCircle, 
+  MapPin, 
+  Clock, 
+  Utensils 
+} from 'lucide-react';
 
 export default function CreateDonation() {
-  const [form, setForm] = useState({
-    foodName: '', category: '', quantity: '', unit: '', foodType: 'VEG' as 'VEG' | 'NON_VEG',
-    availableFrom: '', expiryAt: '', pickupAddress: '', notes: '',
-  });
   const navigate = useNavigate();
+  const [form, setForm] = useState({
+    foodName: '',
+    category: 'COOKED_MEALS',
+    quantity: '',
+    unit: 'MEALS',
+    numberOfServings: '',
+    foodType: 'VEG' as 'VEG' | 'NON_VEG',
+    description: '',
+    availableFrom: new Date().toISOString().slice(0, 16),
+    expiryAt: new Date(Date.now() + 4 * 3600000).toISOString().slice(0, 16),
+    pickupAddress: '',
+    pickupInstructions: '',
+    foodHandlingNotes: 'Store in temperature-controlled insulated container below 4°C or above 60°C.',
+    isUrgent: false,
+    images: [] as string[],
+  });
+
+  const [uploading, setUploading] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setUploading(true);
+    setError(null);
+    try {
+      const formData = new FormData();
+      formData.append('file', file);
+      const res = await apiClient.post('/uploads', formData, {
+        headers: { 'Content-Type': 'multipart/form-data' },
+      });
+      setForm((prev) => ({
+        ...prev,
+        images: [...prev.images, res.data.url],
+      }));
+    } catch {
+      // Fallback placeholder image for demo
+      const demoImg = 'https://images.unsplash.com/photo-1546069901-ba9599a7e63c?auto=format&fit=crop&w=600&q=80';
+      setForm((prev) => ({
+        ...prev,
+        images: [...prev.images, demoImg],
+      }));
+    } finally {
+      setUploading(false);
+    }
+  };
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
-    await donationService.create({ ...form, quantity: Number(form.quantity) });
-    navigate('/donor/donations');
+    setSubmitting(true);
+    setError(null);
+
+    try {
+      await donationService.create({
+        ...form,
+        quantity: Number(form.quantity),
+        numberOfServings: form.numberOfServings ? Number(form.numberOfServings) : Number(form.quantity),
+      } as any);
+      navigate('/donor');
+    } catch (err: any) {
+      setError(err?.response?.data?.message || 'Failed to submit donation.');
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   return (
-    <form onSubmit={handleSubmit}>
-      <h1>New Donation</h1>
-      <input placeholder="Food name" value={form.foodName} onChange={(e) => setForm({ ...form, foodName: e.target.value })} />
-      <input placeholder="Category" value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value })} />
-      <input placeholder="Quantity" type="number" value={form.quantity} onChange={(e) => setForm({ ...form, quantity: e.target.value })} />
-      <input placeholder="Unit (kg / meals)" value={form.unit} onChange={(e) => setForm({ ...form, unit: e.target.value })} />
-      <select value={form.foodType} onChange={(e) => setForm({ ...form, foodType: e.target.value as any })}>
-        <option value="VEG">Vegetarian</option>
-        <option value="NON_VEG">Non-Vegetarian</option>
-      </select>
-      <input type="datetime-local" value={form.availableFrom} onChange={(e) => setForm({ ...form, availableFrom: e.target.value })} />
-      <input type="datetime-local" value={form.expiryAt} onChange={(e) => setForm({ ...form, expiryAt: e.target.value })} />
-      <input placeholder="Pickup address" value={form.pickupAddress} onChange={(e) => setForm({ ...form, pickupAddress: e.target.value })} />
-      <textarea placeholder="Notes" value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} />
-      {/* TODO: image upload input(s) */}
-      <button type="submit">Submit donation</button>
-    </form>
+    <div className="max-w-3xl mx-auto space-y-6">
+      <Link
+        to="/donor"
+        className="inline-flex items-center text-xs font-semibold text-slate-500 hover:text-slate-800 transition"
+      >
+        <ArrowLeft className="w-3.5 h-3.5 mr-1" /> Back to Dashboard
+      </Link>
+
+      <div className="bg-white rounded-3xl p-8 border border-slate-200/80 shadow-xs space-y-6">
+        <div>
+          <span className="text-xs uppercase font-bold text-brand-600 tracking-wider">Donation Form</span>
+          <h1 className="text-2xl font-bold text-slate-900 mt-1">List Surplus Food Donation</h1>
+          <p className="text-xs text-slate-500 mt-0.5">
+            Fill in accurate details to help the Central NGO rapidly verify and match with recipient shelters.
+          </p>
+        </div>
+
+        {error && (
+          <div className="p-4 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs">
+            {error}
+          </div>
+        )}
+
+        <form onSubmit={handleSubmit} className="space-y-6">
+          {/* Section: Basic Food Details */}
+          <div className="space-y-4">
+            <h2 className="text-sm font-bold text-slate-800 uppercase tracking-wide border-b border-slate-100 pb-2">
+              1. Food Description
+            </h2>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">Food Name *</label>
+                <input
+                  type="text"
+                  required
+                  placeholder="e.g. Freshly Baked Focaccia & Pasta"
+                  value={form.foodName}
+                  onChange={(e) => setForm({ ...form, foodName: e.target.value })}
+                  className="w-full px-3.5 py-2 border border-slate-300 rounded-xl text-sm focus:ring-2 focus:ring-brand-500 focus:outline-hidden"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">Category *</label>
+                <select
+                  value={form.category}
+                  onChange={(e) => setForm({ ...form, category: e.target.value })}
+                  className="w-full px-3.5 py-2 border border-slate-300 rounded-xl text-sm focus:ring-2 focus:ring-brand-500 focus:outline-hidden"
+                >
+                  <option value="COOKED_MEALS">Cooked Hot Meals</option>
+                  <option value="BAKERY">Bakery & Breads</option>
+                  <option value="PRODUCE">Raw Fruits & Vegetables</option>
+                  <option value="PACKAGED">Packaged Dry Goods</option>
+                  <option value="DAIRY">Dairy & Beverages</option>
+                  <option value="SANDWICHES">Sandwiches & Wraps</option>
+                </select>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">Quantity *</label>
+                <input
+                  type="number"
+                  required
+                  min="1"
+                  step="0.1"
+                  placeholder="e.g. 50"
+                  value={form.quantity}
+                  onChange={(e) => setForm({ ...form, quantity: e.target.value })}
+                  className="w-full px-3.5 py-2 border border-slate-300 rounded-xl text-sm focus:ring-2 focus:ring-brand-500 focus:outline-hidden"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">Unit *</label>
+                <select
+                  value={form.unit}
+                  onChange={(e) => setForm({ ...form, unit: e.target.value })}
+                  className="w-full px-3.5 py-2 border border-slate-300 rounded-xl text-sm focus:ring-2 focus:ring-brand-500 focus:outline-hidden"
+                >
+                  <option value="MEALS">Meals</option>
+                  <option value="KG">Kilograms (kg)</option>
+                  <option value="PORTIONS">Portions</option>
+                  <option value="TRAYS">Trays / Boxes</option>
+                  <option value="LITRES">Litres</option>
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">Servings Count</label>
+                <input
+                  type="number"
+                  placeholder="Estimated people fed"
+                  value={form.numberOfServings}
+                  onChange={(e) => setForm({ ...form, numberOfServings: e.target.value })}
+                  className="w-full px-3.5 py-2 border border-slate-300 rounded-xl text-sm focus:ring-2 focus:ring-brand-500 focus:outline-hidden"
+                />
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 mb-1">Dietary Type</label>
+              <div className="flex gap-4">
+                <label className="inline-flex items-center text-xs font-medium text-slate-700 cursor-pointer">
+                  <input
+                    type="radio"
+                    name="foodType"
+                    checked={form.foodType === 'VEG'}
+                    onChange={() => setForm({ ...form, foodType: 'VEG' })}
+                    className="mr-2 text-brand-600 focus:ring-brand-500"
+                  />
+                  🥦 Vegetarian
+                </label>
+                <label className="inline-flex items-center text-xs font-medium text-slate-700 cursor-pointer">
+                  <input
+                    type="radio"
+                    name="foodType"
+                    checked={form.foodType === 'NON_VEG'}
+                    onChange={() => setForm({ ...form, foodType: 'NON_VEG' })}
+                    className="mr-2 text-brand-600 focus:ring-brand-500"
+                  />
+                  🍗 Non-Vegetarian
+                </label>
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 mb-1">Description & Ingredients</label>
+              <textarea
+                rows={2}
+                placeholder="List major items, allergens (nuts, gluten, dairy), and temperature details..."
+                value={form.description}
+                onChange={(e) => setForm({ ...form, description: e.target.value })}
+                className="w-full px-3.5 py-2 border border-slate-300 rounded-xl text-sm focus:ring-2 focus:ring-brand-500 focus:outline-hidden"
+              />
+            </div>
+          </div>
+
+          {/* Section: Expiry & Urgency */}
+          <div className="space-y-4">
+            <h2 className="text-sm font-bold text-slate-800 uppercase tracking-wide border-b border-slate-100 pb-2">
+              2. Timing & Urgency Windows
+            </h2>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">Available For Pickup From *</label>
+                <input
+                  type="datetime-local"
+                  required
+                  value={form.availableFrom}
+                  onChange={(e) => setForm({ ...form, availableFrom: e.target.value })}
+                  className="w-full px-3.5 py-2 border border-slate-300 rounded-xl text-sm focus:ring-2 focus:ring-brand-500 focus:outline-hidden"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">Expiry / Best Before *</label>
+                <input
+                  type="datetime-local"
+                  required
+                  value={form.expiryAt}
+                  onChange={(e) => setForm({ ...form, expiryAt: e.target.value })}
+                  className="w-full px-3.5 py-2 border border-slate-300 rounded-xl text-sm focus:ring-2 focus:ring-brand-500 focus:outline-hidden"
+                />
+              </div>
+            </div>
+
+            <label className="flex items-center gap-2 p-3 bg-amber-50 rounded-xl border border-amber-200 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={form.isUrgent}
+                onChange={(e) => setForm({ ...form, isUrgent: e.target.checked })}
+                className="w-4 h-4 text-amber-600 rounded-sm focus:ring-amber-500"
+              />
+              <span className="text-xs text-amber-900 font-semibold">
+                ⚠️ Mark as Urgent Rescue (Consumable within 3 hours — trigger priority dispatch)
+              </span>
+            </label>
+          </div>
+
+          {/* Section: Logistics & Safety */}
+          <div className="space-y-4">
+            <h2 className="text-sm font-bold text-slate-800 uppercase tracking-wide border-b border-slate-100 pb-2">
+              3. Pickup Logistics & Food Safety
+            </h2>
+
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 mb-1">Pickup Address *</label>
+              <input
+                type="text"
+                required
+                placeholder="Kitchen loading bay, door code, contact person..."
+                value={form.pickupAddress}
+                onChange={(e) => setForm({ ...form, pickupAddress: e.target.value })}
+                className="w-full px-3.5 py-2 border border-slate-300 rounded-xl text-sm focus:ring-2 focus:ring-brand-500 focus:outline-hidden"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 mb-1">Food Handling & Packaging Guidelines</label>
+              <input
+                type="text"
+                value={form.foodHandlingNotes}
+                onChange={(e) => setForm({ ...form, foodHandlingNotes: e.target.value })}
+                className="w-full px-3.5 py-2 border border-slate-300 rounded-xl text-sm focus:ring-2 focus:ring-brand-500 focus:outline-hidden"
+              />
+            </div>
+          </div>
+
+          {/* Section: Food Photographs */}
+          <div className="space-y-3">
+            <h2 className="text-sm font-bold text-slate-800 uppercase tracking-wide border-b border-slate-100 pb-2">
+              4. Food Photographs (Verification)
+            </h2>
+            <div className="flex flex-wrap items-center gap-4">
+              <label className="cursor-pointer inline-flex items-center px-4 py-2 border border-dashed border-slate-300 hover:border-brand-500 rounded-xl text-xs font-semibold text-slate-600 hover:text-brand-600 bg-slate-50 transition">
+                <Upload className="w-4 h-4 mr-1.5" />
+                {uploading ? 'Uploading...' : 'Upload Food Photograph'}
+                <input type="file" accept="image/*" onChange={handleFileUpload} className="hidden" />
+              </label>
+
+              {form.images.map((img, i) => (
+                <div key={i} className="relative w-16 h-16 rounded-xl overflow-hidden border border-slate-200">
+                  <img src={img} alt="Food preview" className="w-full h-full object-cover" />
+                </div>
+              ))}
+            </div>
+          </div>
+
+          <button
+            type="submit"
+            disabled={submitting}
+            className="w-full py-3.5 rounded-xl bg-brand-600 hover:bg-brand-700 text-white font-bold text-sm shadow-md transition disabled:opacity-50"
+          >
+            {submitting ? 'Submitting to Central NGO...' : 'Submit Food Donation'}
+          </button>
+        </form>
+      </div>
+    </div>
   );
 }

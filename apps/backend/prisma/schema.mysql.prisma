@@ -81,7 +81,7 @@ model RegisteredOrganisation {
   name               String
   orgType            String             @default("SHELTER")
   contactPerson      String
-  phone              String
+  phone              String?
   address            String
   licenseInfo        String?
   capacity           Int                @default(50)

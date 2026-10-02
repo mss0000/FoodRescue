@@ -87,7 +87,7 @@ CREATE TABLE registered_organisations (
     name VARCHAR(255) NOT NULL,
     org_type VARCHAR(50) NOT NULL, -- ORPHANAGE, SHELTER, COMMUNITY_CENTRE, CHARITY, SOUP_KITCHEN
     contact_person VARCHAR(255) NOT NULL,
-    phone VARCHAR(50) NOT NULL,
+    phone VARCHAR(50),
     address VARCHAR(255) NOT NULL,
     license_info VARCHAR(255),
     capacity INT NOT NULL DEFAULT 50,

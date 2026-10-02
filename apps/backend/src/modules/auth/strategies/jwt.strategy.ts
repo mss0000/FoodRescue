@@ -1,7 +1,9 @@
 // Validates the JWT on every protected request; attaches payload to request.user.
-import { Injectable } from '@nestjs/common';
+import { Injectable, UnauthorizedException } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { PassportStrategy } from '@nestjs/passport';
 import { ExtractJwt, Strategy } from 'passport-jwt';
+import { AuthRepository } from '../auth.repository';
 
 export interface JwtPayload {
   sub: string;
@@ -11,16 +13,23 @@ export interface JwtPayload {
 
 @Injectable()
 export class JwtStrategy extends PassportStrategy(Strategy) {
-  constructor() {
+  constructor(
+    private readonly authRepository: AuthRepository,
+    config: ConfigService,
+  ) {
     super({
       jwtFromRequest: ExtractJwt.fromAuthHeaderAsBearerToken(),
       ignoreExpiration: false,
-      secretOrKey: process.env.JWT_SECRET || 'change-me',
+      secretOrKey: config.getOrThrow<string>('jwt.secret'),
     });
   }
 
   async validate(payload: JwtPayload) {
-    // TODO: optionally re-fetch the user here to reject deactivated/deleted accounts
-    return { id: payload.sub, userId: payload.sub, role: payload.role, email: payload.email };
+    const user = await this.authRepository.findById(payload.sub);
+    if (!user || user.status !== 'ACTIVE') {
+      throw new UnauthorizedException('Account is unavailable');
+    }
+
+    return { id: user.id, userId: user.id, role: user.role, email: user.email };
   }
 }

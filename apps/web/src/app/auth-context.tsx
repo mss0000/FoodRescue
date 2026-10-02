@@ -19,6 +19,8 @@ interface AuthContextType {
   user: AuthUser | null;
   token: string | null;
   loading: boolean;
+  demoMode: boolean;
+  setDemoMode: (val: boolean) => void;
   login: (token: string, user: AuthUser) => void;
   logout: () => void;
   quickLogin: (role: string) => Promise<void>;
@@ -34,6 +36,10 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
   });
   const [token, setToken] = useState<string | null>(() => localStorage.getItem('sp_token'));
   const [loading, setLoading] = useState(false);
+  const [demoMode, setDemoModeState] = useState<boolean>(() => {
+    const saved = localStorage.getItem('sp_demo_mode');
+    return import.meta.env.VITE_ENABLE_DEMO_MODE === 'true' && saved === 'true';
+  });
 
   useEffect(() => {
     if (token) {
@@ -42,6 +48,11 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
       delete axios.defaults.headers.common['Authorization'];
     }
   }, [token]);
+
+  const setDemoMode = (val: boolean) => {
+    localStorage.setItem('sp_demo_mode', String(val));
+    setDemoModeState(val);
+  };
 
   const login = (newToken: string, newUser: AuthUser) => {
     localStorage.setItem('sp_token', newToken);
@@ -74,8 +85,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
       const res = await axios.post('http://localhost:3000/api/auth/quick-login', { role });
       login(res.data.accessToken, res.data.user);
     } catch (err: any) {
-      console.error('Quick login failed, using fallback mock demo account', err);
-      // Fallback demo credentials if backend not yet running during build
+      console.error('Quick login failed, using fallback demo account', err);
       const demoAccounts: Record<string, AuthUser> = {
         DONOR: {
           id: 'demo-donor-1',
@@ -132,7 +142,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
   };
 
   return (
-    <AuthContext.Provider value={{ user, token, loading, login, logout, quickLogin, refreshUser }}>
+    <AuthContext.Provider value={{ user, token, loading, demoMode, setDemoMode, login, logout, quickLogin, refreshUser }}>
       {children}
     </AuthContext.Provider>
   );
@@ -145,4 +155,3 @@ export const useAuth = () => {
   }
   return context;
 };
-

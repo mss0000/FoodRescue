@@ -1,12 +1,14 @@
 export const USER_ROLES = {
   DONOR: 'DONOR',
+  CENTRAL_NGO: 'CENTRAL_NGO',
+  REGISTERED_ORGANISATION: 'REGISTERED_ORGANISATION',
   VOLUNTEER: 'VOLUNTEER',
   PUBLIC_USER: 'PUBLIC_USER',
-  NGO_ADMIN: 'NGO_ADMIN',
-  NGO_STAFF: 'NGO_STAFF',
-  ORG_REPRESENTATIVE: 'ORG_REPRESENTATIVE',
   PLATFORM_ADMIN: 'PLATFORM_ADMIN',
+  // Backward compatibility aliases
+  NGO_ADMIN: 'CENTRAL_NGO',
+  NGO_STAFF: 'CENTRAL_NGO',
+  ORG_REPRESENTATIVE: 'REGISTERED_ORGANISATION',
 } as const;
 
-// TODO: import from packages/shared-types instead of duplicating once the build
-// pipeline resolves workspace packages cleanly in Vite.
+export type UserRoleType = (typeof USER_ROLES)[keyof typeof USER_ROLES];

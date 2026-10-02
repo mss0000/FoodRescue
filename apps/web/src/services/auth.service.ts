@@ -4,7 +4,6 @@ import { apiClient } from './api-client';
 export interface RegisterPayload {
   name: string;
   email: string;
-  phone: string;
   password: string;
   role: string; // TODO: import UserRole from packages/shared-types instead of a raw string
 }

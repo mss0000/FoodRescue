@@ -1,7 +1,8 @@
-// Central route table, grouped by feature/role per SRS user classes.
-// TODO: wrap role-specific routes in a ProtectedRoute once useAuth.ts exposes role.
 import { Routes, Route } from 'react-router-dom';
+import { AppLayout } from '../components/layout/AppLayout';
 
+import Landing from '../features/home/pages/Landing';
+import ImpactPage from '../features/reports/pages/Impact';
 import Login from '../features/auth/pages/Login';
 import Register from '../features/auth/pages/Register';
 
@@ -20,59 +21,50 @@ import NgoMarketplace from '../features/ngo/pages/Marketplace';
 
 import OrgDashboard from '../features/organisations/pages/Dashboard';
 import OrgRequests from '../features/organisations/pages/Requests';
-import OrgAllocations from '../features/organisations/pages/Allocations';
-import OrgHistory from '../features/organisations/pages/History';
 
 import VolunteerDashboard from '../features/volunteer/pages/Dashboard';
 import VolunteerTasks from '../features/volunteer/pages/Tasks';
-import VolunteerTaskDetails from '../features/volunteer/pages/TaskDetails';
-import VolunteerHistory from '../features/volunteer/pages/History';
 
 import Browse from '../features/marketplace/pages/Browse';
-import ListingDetails from '../features/marketplace/pages/ListingDetails';
-import Orders from '../features/marketplace/pages/Orders';
-import OrderDetails from '../features/marketplace/pages/OrderDetails';
+import AdminDashboard from '../features/admin/pages/Dashboard';
 
 export function AppRoutes() {
   return (
-    <Routes>
-      <Route path="/" element={<Browse />} />
-      <Route path="/listings/:id" element={<ListingDetails />} />
-      <Route path="/login" element={<Login />} />
-      <Route path="/register" element={<Register />} />
+    <AppLayout>
+      <Routes>
+        {/* Public Landing & Impact */}
+        <Route path="/" element={<Landing />} />
+        <Route path="/impact" element={<ImpactPage />} />
+        <Route path="/marketplace" element={<Browse />} />
+        <Route path="/login" element={<Login />} />
+        <Route path="/register" element={<Register />} />
 
-      {/* Donor */}
-      <Route path="/donor" element={<DonorDashboard />} />
-      <Route path="/donor/donations/new" element={<CreateDonation />} />
-      <Route path="/donor/donations" element={<DonorDonations />} />
-      <Route path="/donor/donations/:id" element={<DonationDetails />} />
+        {/* Donor Portal */}
+        <Route path="/donor" element={<DonorDashboard />} />
+        <Route path="/donor/donations/new" element={<CreateDonation />} />
+        <Route path="/donor/donations" element={<DonorDonations />} />
+        <Route path="/donor/donations/:id" element={<DonationDetails />} />
 
-      {/* NGO */}
-      <Route path="/ngo" element={<NgoDashboard />} />
-      <Route path="/ngo/donations" element={<NgoDonations />} />
-      <Route path="/ngo/inventory" element={<NgoInventory />} />
-      <Route path="/ngo/organisations" element={<NgoOrganisations />} />
-      <Route path="/ngo/allocations" element={<NgoAllocations />} />
-      <Route path="/ngo/logistics" element={<NgoLogistics />} />
-      <Route path="/ngo/marketplace" element={<NgoMarketplace />} />
+        {/* NGO Control Hub */}
+        <Route path="/ngo" element={<NgoDashboard />} />
+        <Route path="/ngo/donations" element={<NgoDonations />} />
+        <Route path="/ngo/inventory" element={<NgoInventory />} />
+        <Route path="/ngo/organisations" element={<NgoOrganisations />} />
+        <Route path="/ngo/allocations" element={<NgoAllocations />} />
+        <Route path="/ngo/logistics" element={<NgoLogistics />} />
+        <Route path="/ngo/marketplace" element={<NgoMarketplace />} />
 
-      {/* Registered organisation */}
-      <Route path="/organisation" element={<OrgDashboard />} />
-      <Route path="/organisation/requests" element={<OrgRequests />} />
-      <Route path="/organisation/allocations" element={<OrgAllocations />} />
-      <Route path="/organisation/history" element={<OrgHistory />} />
+        {/* Registered Organisation Hub */}
+        <Route path="/organisation" element={<OrgDashboard />} />
+        <Route path="/organisation/requests" element={<OrgRequests />} />
 
-      {/* Volunteer */}
-      <Route path="/volunteer" element={<VolunteerDashboard />} />
-      <Route path="/volunteer/tasks" element={<VolunteerTasks />} />
-      <Route path="/volunteer/tasks/:id" element={<VolunteerTaskDetails />} />
-      <Route path="/volunteer/history" element={<VolunteerHistory />} />
+        {/* Volunteer Portal */}
+        <Route path="/volunteer" element={<VolunteerDashboard />} />
+        <Route path="/volunteer/tasks" element={<VolunteerTasks />} />
 
-      {/* Public marketplace */}
-      <Route path="/orders" element={<Orders />} />
-      <Route path="/orders/:id" element={<OrderDetails />} />
-
-      {/* TODO: /admin routes once features/admin/pages has components */}
-    </Routes>
+        {/* Platform Admin */}
+        <Route path="/admin" element={<AdminDashboard />} />
+      </Routes>
+    </AppLayout>
   );
 }

@@ -1,6 +1,9 @@
 import { Body, Controller, Get, Param, Post, Query, UseGuards } from '@nestjs/common';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { InventoryService } from './inventory.service';
+import { RolesGuard } from '../../common/guards/roles.guard';
+import { Roles } from '../../common/decorators/roles.decorator';
+import { UserRole } from '../../common/enums';
 
 @Controller('inventory')
 export class InventoryController {
@@ -22,7 +25,8 @@ export class InventoryController {
     return this.inventoryService.getById(id);
   }
 
-  @UseGuards(JwtAuthGuard)
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.CENTRAL_NGO, UserRole.PLATFORM_ADMIN)
   @Post(':id/adjust')
   adjust(
     @Param('id') id: string,

@@ -1,6 +1,9 @@
 import { Body, Controller, Get, Param, Patch, Post, UseGuards } from '@nestjs/common';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
+import { RolesGuard } from '../../common/guards/roles.guard';
+import { Roles } from '../../common/decorators/roles.decorator';
+import { UserRole } from '../../common/enums';
 import { VolunteersService } from './volunteers.service';
 
 @Controller('volunteers')
@@ -36,6 +39,8 @@ export class VolunteersController {
   }
 
   @UseGuards(JwtAuthGuard)
+  @UseGuards(RolesGuard)
+  @Roles(UserRole.CENTRAL_NGO, UserRole.PLATFORM_ADMIN)
   @Patch(':id/verify')
   verify(@Param('id') id: string, @Body('approve') approve: boolean) {
     return this.volunteersService.verify(id, approve);

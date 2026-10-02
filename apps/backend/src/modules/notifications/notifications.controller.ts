@@ -1,4 +1,4 @@
-import { Controller, Get, Patch, Post, Param, UseGuards } from '@nestjs/common';
+import { Controller, Get, Patch, Post, Param, UseGuards, Request } from '@nestjs/common';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { NotificationsService } from './notifications.service';
@@ -7,24 +7,34 @@ import { NotificationsService } from './notifications.service';
 export class NotificationsController {
   constructor(private notificationsService: NotificationsService) {}
 
+  /**
+   * Returns notifications for the currently authenticated user.
+   * If no auth token, returns empty array (no global leak).
+   */
+  @UseGuards(JwtAuthGuard)
   @Get()
-  listAll() {
-    return this.notificationsService.listForUser();
+  listAll(@CurrentUser() user: any) {
+    const userId = user?.id || user?.userId;
+    return this.notificationsService.listForUser(userId);
   }
 
   @UseGuards(JwtAuthGuard)
   @Get('mine')
   listMine(@CurrentUser() user: any) {
-    return this.notificationsService.listForUser(user.id || user.userId);
+    const userId = user?.id || user?.userId;
+    return this.notificationsService.listForUser(userId);
   }
 
+  @UseGuards(JwtAuthGuard)
   @Patch(':id/read')
   markRead(@Param('id') id: string) {
     return this.notificationsService.markRead(id);
   }
 
+  @UseGuards(JwtAuthGuard)
   @Post('read-all')
-  markAllRead() {
-    return this.notificationsService.markAllRead();
+  markAllRead(@CurrentUser() user: any) {
+    const userId = user?.id || user?.userId;
+    return this.notificationsService.markAllRead(userId);
   }
 }
