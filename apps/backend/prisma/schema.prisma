@@ -1,0 +1,409 @@
+// SharePlate — Prisma schema
+// Database-independent: works seamlessly with SQLite for development and MySQL for production.
+// To switch to MySQL, set provider = "mysql" and point DATABASE_URL to your MySQL instance.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+// ---------------------------------------------------------------------------
+// 1. USERS & PROFILES
+// ---------------------------------------------------------------------------
+
+model User {
+  id           String   @id @default(uuid())
+  name         String
+  email        String   @unique
+  phone        String?  @unique
+  passwordHash String
+  role         String   @default("DONOR") // DONOR, CENTRAL_NGO, REGISTERED_ORGANISATION, VOLUNTEER, PUBLIC_USER, PLATFORM_ADMIN
+  status       String   @default("ACTIVE") // ACTIVE, PENDING_VERIFICATION, SUSPENDED
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  donorProfile      DonorProfile?
+  volunteerProfile  VolunteerProfile?
+  publicUserProfile PublicUserProfile?
+  ngoStaffProfile   NgoStaffProfile?
+  organisation      RegisteredOrganisation?
+
+  notifications Notification[]
+  auditLogs     AuditLog[]
+  complaintsMade Complaint[] @relation("ReporterUser")
+  complaintsAgainst Complaint[] @relation("TargetUser")
+}
+
+model DonorProfile {
+  id               String     @id @default(uuid())
+  userId           String     @unique
+  user             User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  organizationName String?
+  donorType        String     @default("RESTAURANT") // RESTAURANT, SUPERMARKET, HOTEL, CATERER, INDIVIDUAL, EVENT
+  address          String?
+  contactPerson    String?
+  donations        Donation[]
+}
+
+model CentralNGO {
+  id        String   @id @default(uuid())
+  name      String   @default("Hope Central Food Bank")
+  address   String   @default("100 Food Rescue Blvd, Metro City")
+  phone     String   @default("+1-800-RESCUE")
+  email     String   @default("hub@shareplate.org")
+  createdAt DateTime @default(now())
+
+  staff         NgoStaffProfile[]
+  organisations RegisteredOrganisation[]
+  donations     Donation[]
+  inventoryItems InventoryItem[]
+  publicListings PublicListing[]
+}
+
+model NgoStaffProfile {
+  id         String     @id @default(uuid())
+  userId     String     @unique
+  user       User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  ngoId      String
+  ngo        CentralNGO @relation(fields: [ngoId], references: [id], onDelete: Cascade)
+  department String?    @default("OPERATIONS") // OPERATIONS, INVENTORY, LOGISTICS, MANAGEMENT
+}
+
+model RegisteredOrganisation {
+  id                 String             @id @default(uuid())
+  userId             String?            @unique
+  user               User?              @relation(fields: [userId], references: [id], onDelete: SetNull)
+  ngoId              String
+  ngo                CentralNGO         @relation(fields: [ngoId], references: [id])
+  name               String
+  orgType            String             @default("SHELTER") // ORPHANAGE, SHELTER, COMMUNITY_CENTRE, CHARITY, SOUP_KITCHEN, OTHER
+  contactPerson      String
+  phone              String?
+  address            String
+  licenseInfo        String?
+  capacity           Int                @default(50)
+  verificationStatus String             @default("PENDING") // PENDING, APPROVED, REJECTED, SUSPENDED
+  createdAt          DateTime           @default(now())
+
+  beneficiaryGroups BeneficiaryGroup[]
+  foodRequests      FoodRequest[]
+  allocations       FoodAllocation[]
+  deliveries        Delivery[]
+  distributions     DistributionRecord[]
+}
+
+// Beneficiaries managed directly by Registered Organisation
+model BeneficiaryGroup {
+  id                  String                 @id @default(uuid())
+  organisationId      String
+  organisation        RegisteredOrganisation @relation(fields: [organisationId], references: [id], onDelete: Cascade)
+  name                String
+  numberOfPeople      Int
+  location            String
+  dietaryRequirements String?                @default("GENERAL") // VEG, NON_VEG, HALAL, NUT_FREE, GENERAL
+  notes               String?
+  createdAt           DateTime               @default(now())
+
+  distributions DistributionRecord[]
+}
+
+model VolunteerProfile {
+  id                 String              @id @default(uuid())
+  userId             String              @unique
+  user               User                @relation(fields: [userId], references: [id], onDelete: Cascade)
+  identificationInfo String?
+  hasVehicle         Boolean             @default(false)
+  vehicleType        String?             @default("CAR") // CAR, VAN, MOTORCYCLE, BICYCLE, ON_FOOT
+  vehicleCapacity    String?             @default("100 kg")
+  verificationStatus String              @default("PENDING") // PENDING, VERIFIED, REJECTED
+  isAvailable        Boolean             @default(true)
+  assignments        DeliveryVolunteer[]
+}
+
+model PublicUserProfile {
+  id      String        @id @default(uuid())
+  userId  String        @unique
+  user    User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  address String?
+  claims  PublicClaim[]
+}
+
+// ---------------------------------------------------------------------------
+// 2. DONATIONS
+// ---------------------------------------------------------------------------
+
+model Donation {
+  id                   String          @id @default(uuid())
+  donorId              String
+  donor                DonorProfile    @relation(fields: [donorId], references: [id])
+  ngoId                String
+  ngo                  CentralNGO      @relation(fields: [ngoId], references: [id])
+  foodName             String
+  category             String          // COOKED_MEALS, BAKERY, PRODUCE, PACKAGED_GOODS, DAIRY, BEVERAGES
+  description          String?
+  foodType             String          @default("VEG") // VEG, NON_VEG
+  quantity             Float
+  unit                 String          @default("MEALS") // MEALS, PORTIONS, KG, TRAYS, BOXES
+  numberOfServings     Int             @default(1)
+  preparedAt           DateTime?
+  expiryAt             DateTime
+  pickupAddress        String
+  pickupAvailability   String?
+  handlingInstructions String?         @default("REFRIGERATE")
+  notes                String?
+  status               String          @default("SUBMITTED") // DRAFT, SUBMITTED, PENDING_VERIFICATION, ACCEPTED, REJECTED, AVAILABLE, PARTIALLY_ALLOCATED, FULLY_ALLOCATED, PICKED_UP, DELIVERED, DISTRIBUTED, COMPLETED
+  isUrgent             Boolean         @default(false)
+  urgencyLevel         String          @default("NORMAL") // NORMAL, HIGH, URGENT
+  rejectionReason      String?
+  createdAt            DateTime        @default(now())
+  updatedAt            DateTime        @updatedAt
+
+  images        DonationImage[]
+  inventoryItem InventoryItem?
+}
+
+model DonationImage {
+  id         String   @id @default(uuid())
+  donationId String
+  donation   Donation @relation(fields: [donationId], references: [id], onDelete: Cascade)
+  url        String
+  caption    String?
+  uploadedAt DateTime @default(now())
+}
+
+// ---------------------------------------------------------------------------
+// 3. INVENTORY & AUDITABLE LEDGER
+// ---------------------------------------------------------------------------
+
+model InventoryItem {
+  id                  String                 @id @default(uuid())
+  donationId          String                 @unique
+  donation            Donation               @relation(fields: [donationId], references: [id])
+  ngoId               String
+  ngo                 CentralNGO             @relation(fields: [ngoId], references: [id])
+  totalQuantity       Float
+  availableQuantity   Float
+  allocatedQuantity   Float                  @default(0)
+  deliveredQuantity   Float                  @default(0)
+  distributedQuantity Float                  @default(0)
+  remainingQuantity   Float
+  damagedQuantity     Float                  @default(0)
+  expiredQuantity     Float                  @default(0)
+  unit                String
+  expiryAt            DateTime
+  status              String                 @default("AVAILABLE") // AVAILABLE, PARTIALLY_ALLOCATED, FULLY_ALLOCATED, EXPIRED, DEPLETED
+  createdAt           DateTime               @default(now())
+  updatedAt           DateTime               @updatedAt
+
+  transactions  InventoryTransaction[]
+  allocations   FoodAllocation[]
+  publicListing PublicListing?
+}
+
+model InventoryTransaction {
+  id              String        @id @default(uuid())
+  inventoryItemId String
+  inventoryItem   InventoryItem @relation(fields: [inventoryItemId], references: [id], onDelete: Cascade)
+  type            String        // RECEIVED, ALLOCATED, ALLOCATION_CANCELLED, DELIVERED, DISTRIBUTED, LISTED_PUBLIC, PUBLIC_CLAIMED, PUBLIC_ORDERED, DAMAGED, EXPIRED, ADJUSTMENT
+  quantity        Float
+  unit            String?
+  note            String?
+  createdAt       DateTime      @default(now())
+}
+
+// ---------------------------------------------------------------------------
+// 4. FOOD REQUESTS & ALLOCATIONS
+// ---------------------------------------------------------------------------
+
+model FoodRequest {
+  id                     String                 @id @default(uuid())
+  organisationId         String
+  organisation           RegisteredOrganisation @relation(fields: [organisationId], references: [id], onDelete: Cascade)
+  foodType               String?                @default("VEG") // VEG, NON_VEG
+  category               String?
+  quantity               Float
+  unit                   String                 @default("MEALS")
+  numberOfBeneficiaries  Int                    @default(1)
+  requiredBy             DateTime?
+  priority               String                 @default("NORMAL") // NORMAL, HIGH, URGENT
+  specialNotes           String?
+  status                 String                 @default("PENDING") // PENDING, PARTIALLY_FULFILLED, FULFILLED, CANCELLED
+  createdAt              DateTime               @default(now())
+
+  allocations FoodAllocation[]
+}
+
+model FoodAllocation {
+  id              String                 @id @default(uuid())
+  inventoryItemId String
+  inventoryItem   InventoryItem          @relation(fields: [inventoryItemId], references: [id])
+  organisationId  String
+  organisation    RegisteredOrganisation @relation(fields: [organisationId], references: [id])
+  requestId       String?
+  request         FoodRequest?           @relation(fields: [requestId], references: [id], onDelete: SetNull)
+  quantity        Float
+  unit            String
+  status          String                 @default("ALLOCATED") // ALLOCATED, DISPATCHED, DELIVERED, CONFIRMED, CANCELLED
+  matchScore      Float?
+  createdAt       DateTime               @default(now())
+
+  delivery Delivery?
+}
+
+// ---------------------------------------------------------------------------
+// 5. DELIVERIES & VOLUNTEERS
+// ---------------------------------------------------------------------------
+
+model Delivery {
+  id                 String                 @id @default(uuid())
+  allocationId       String                 @unique
+  allocation         FoodAllocation         @relation(fields: [allocationId], references: [id])
+  organisationId     String
+  organisation       RegisteredOrganisation @relation(fields: [organisationId], references: [id])
+  pickupAddress      String
+  deliveryAddress    String
+  requiredVolunteers Int                    @default(1)
+  status             String                 @default("CREATED") // CREATED, VOLUNTEERS_REQUESTED, VOLUNTEERS_ASSIGNED, READY_FOR_PICKUP, PICKED_UP, IN_TRANSIT, DELIVERED, RECEIPT_CONFIRMED, COMPLETED, CANCELLED
+  quantityDispatched Float
+  quantityReceived   Float?
+  receiptNotes       String?
+  receiptConfirmedAt DateTime?
+  createdAt          DateTime               @default(now())
+  completedAt        DateTime?
+
+  volunteerAssignments DeliveryVolunteer[]
+  proofsOfDelivery     ProofOfDelivery[]
+  distributionRecord   DistributionRecord?
+}
+
+model DeliveryVolunteer {
+  id          String           @id @default(uuid())
+  deliveryId  String
+  delivery    Delivery         @relation(fields: [deliveryId], references: [id], onDelete: Cascade)
+  volunteerId String
+  volunteer   VolunteerProfile @relation(fields: [volunteerId], references: [id])
+  status      String           @default("ASSIGNED") // ASSIGNED, ACCEPTED, DECLINED, ARRIVED_PICKUP, PICKED_UP, DELIVERED
+  notes       String?
+  assignedAt  DateTime         @default(now())
+  respondedAt DateTime?
+}
+
+model ProofOfDelivery {
+  id            String   @id @default(uuid())
+  deliveryId    String
+  delivery      Delivery @relation(fields: [deliveryId], references: [id], onDelete: Cascade)
+  uploadedById  String?
+  fileUrl       String
+  notes         String?
+  signatureName String?
+  uploadedAt    DateTime @default(now())
+}
+
+// ---------------------------------------------------------------------------
+// 6. BENEFICIARY DISTRIBUTION CONFIRMATION
+// ---------------------------------------------------------------------------
+
+model DistributionRecord {
+  id                   String                  @id @default(uuid())
+  organisationId       String
+  organisation         RegisteredOrganisation  @relation(fields: [organisationId], references: [id])
+  deliveryId           String?                 @unique
+  delivery             Delivery?               @relation(fields: [deliveryId], references: [id], onDelete: SetNull)
+  beneficiaryGroupId   String?
+  beneficiaryGroup     BeneficiaryGroup?       @relation(fields: [beneficiaryGroupId], references: [id], onDelete: SetNull)
+  quantityReceived     Float
+  quantityDistributed  Float
+  quantityRemaining    Float                   @default(0)
+  quantityDamaged      Float                   @default(0)
+  numberOfBeneficiaries Int
+  distributionNotes    String?
+  distributionTime     DateTime                @default(now())
+  createdAt            DateTime                @default(now())
+}
+
+// ---------------------------------------------------------------------------
+// 7. PUBLIC SURPLUS MARKETPLACE
+// ---------------------------------------------------------------------------
+
+model PublicListing {
+  id                String        @id @default(uuid())
+  inventoryItemId   String        @unique
+  inventoryItem     InventoryItem @relation(fields: [inventoryItemId], references: [id])
+  ngoId             String
+  ngo               CentralNGO    @relation(fields: [ngoId], references: [id])
+  title             String
+  description       String?
+  category          String
+  mode              String        @default("FREE") // FREE, LOW_COST
+  pricePerUnit      Float?
+  quantityAvailable Float
+  totalQuantity     Float
+  unit              String
+  availableUntil    DateTime
+  pickupAddress     String
+  pickupInstructions String?
+  maxPerUser        Int?          @default(3)
+  status            String        @default("ACTIVE") // ACTIVE, EXHAUSTED, EXPIRED, CANCELLED
+  createdAt         DateTime      @default(now())
+
+  claims PublicClaim[]
+}
+
+model PublicClaim {
+  id           String            @id @default(uuid())
+  listingId    String
+  listing      PublicListing     @relation(fields: [listingId], references: [id])
+  publicUserId String
+  publicUser   PublicUserProfile @relation(fields: [publicUserId], references: [id])
+  quantity     Float
+  mode         String            // FREE, LOW_COST
+  totalPrice   Float             @default(0)
+  claimCode    String            @unique
+  status       String            @default("RESERVED") // RESERVED, CONFIRMED, PICKED_UP, CANCELLED, EXPIRED
+  reservedAt   DateTime          @default(now())
+  pickedUpAt   DateTime?
+}
+
+// ---------------------------------------------------------------------------
+// 8. NOTIFICATIONS, COMPLAINTS, AUDIT LOGS
+// ---------------------------------------------------------------------------
+
+model Notification {
+  id        String   @id @default(uuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  title     String
+  message   String
+  type      String   // DONATION_ACCEPTED, DONATION_REJECTED, ALLOCATION_CREATED, DELIVERY_ASSIGNED, DELIVERY_STATUS, EXPIRY_ALERT, URGENT_RESCUE, CLAIM_CONFIRMATION, RECEIPT_CONFIRMED, GENERAL
+  isRead    Boolean  @default(false)
+  link      String?
+  createdAt DateTime @default(now())
+}
+
+model Complaint {
+  id           String   @id @default(uuid())
+  reporterId   String
+  reporter     User     @relation("ReporterUser", fields: [reporterId], references: [id], onDelete: Cascade)
+  targetUserId String?
+  targetUser   User?    @relation("TargetUser", fields: [targetUserId], references: [id], onDelete: SetNull)
+  subject      String
+  description  String
+  status       String   @default("OPEN") // OPEN, INVESTIGATING, RESOLVED, DISMISSED
+  adminNotes   String?
+  createdAt    DateTime @default(now())
+}
+
+model AuditLog {
+  id        String   @id @default(uuid())
+  userId    String?
+  user      User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+  action    String
+  entity    String
+  entityId  String
+  details   String?
+  createdAt DateTime @default(now())
+}

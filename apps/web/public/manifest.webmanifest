@@ -1,0 +1,9 @@
+{
+  "name": "SharePlate",
+  "short_name": "SharePlate",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#fafafa",
+  "theme_color": "#2e7d32",
+  "icons": []
+}

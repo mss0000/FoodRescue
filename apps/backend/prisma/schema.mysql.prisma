@@ -1,0 +1,380 @@
+// SharePlate — MySQL Prisma Schema
+// Use this schema when running against a MySQL database.
+// Setup:
+// 1. Start MySQL (e.g. `docker compose up -d` in project root)
+// 2. Set DATABASE_URL="mysql://shareplate:shareplate_pass@localhost:3306/shareplate" in .env
+// 3. Run: npx prisma db push --schema=prisma/schema.mysql.prisma
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "mysql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id           String   @id @default(uuid())
+  name         String
+  email        String   @unique
+  phone        String?  @unique
+  passwordHash String
+  role         String   @default("DONOR")
+  status       String   @default("ACTIVE")
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  donorProfile      DonorProfile?
+  volunteerProfile  VolunteerProfile?
+  publicUserProfile PublicUserProfile?
+  ngoStaffProfile   NgoStaffProfile?
+  organisation      RegisteredOrganisation?
+
+  notifications Notification[]
+  auditLogs     AuditLog[]
+  complaintsMade Complaint[] @relation("ReporterUser")
+  complaintsAgainst Complaint[] @relation("TargetUser")
+}
+
+model DonorProfile {
+  id               String     @id @default(uuid())
+  userId           String     @unique
+  user             User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  organizationName String?
+  donorType        String     @default("RESTAURANT")
+  address          String?
+  contactPerson    String?
+  donations        Donation[]
+}
+
+model CentralNGO {
+  id        String   @id @default(uuid())
+  name      String   @default("Hope Central Food Bank")
+  address   String   @default("100 Food Rescue Blvd, Metro City")
+  phone     String   @default("+1-800-RESCUE")
+  email     String   @default("hub@shareplate.org")
+  createdAt DateTime @default(now())
+
+  staff         NgoStaffProfile[]
+  organisations RegisteredOrganisation[]
+  donations     Donation[]
+  inventoryItems InventoryItem[]
+  publicListings PublicListing[]
+}
+
+model NgoStaffProfile {
+  id         String     @id @default(uuid())
+  userId     String     @unique
+  user       User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  ngoId      String
+  ngo        CentralNGO @relation(fields: [ngoId], references: [id], onDelete: Cascade)
+  department String?    @default("OPERATIONS")
+}
+
+model RegisteredOrganisation {
+  id                 String             @id @default(uuid())
+  userId             String?            @unique
+  user               User?              @relation(fields: [userId], references: [id], onDelete: SetNull)
+  ngoId              String
+  ngo                CentralNGO         @relation(fields: [ngoId], references: [id])
+  name               String
+  orgType            String             @default("SHELTER")
+  contactPerson      String
+  phone              String?
+  address            String
+  licenseInfo        String?
+  capacity           Int                @default(50)
+  verificationStatus String             @default("PENDING")
+  createdAt          DateTime           @default(now())
+
+  beneficiaryGroups BeneficiaryGroup[]
+  foodRequests      FoodRequest[]
+  allocations       FoodAllocation[]
+  deliveries        Delivery[]
+  distributions     DistributionRecord[]
+}
+
+model BeneficiaryGroup {
+  id                  String                 @id @default(uuid())
+  organisationId      String
+  organisation        RegisteredOrganisation @relation(fields: [organisationId], references: [id], onDelete: Cascade)
+  name                String
+  numberOfPeople      Int
+  location            String
+  dietaryRequirements String?                @default("GENERAL")
+  notes               String?                @db.Text
+  createdAt           DateTime               @default(now())
+
+  distributions DistributionRecord[]
+}
+
+model VolunteerProfile {
+  id                 String              @id @default(uuid())
+  userId             String              @unique
+  user               User                @relation(fields: [userId], references: [id], onDelete: Cascade)
+  identificationInfo String?
+  hasVehicle         Boolean             @default(false)
+  vehicleType        String?             @default("CAR")
+  vehicleCapacity    String?             @default("100 kg")
+  verificationStatus String              @default("PENDING")
+  isAvailable        Boolean             @default(true)
+  assignments        DeliveryVolunteer[]
+}
+
+model PublicUserProfile {
+  id      String        @id @default(uuid())
+  userId  String        @unique
+  user    User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  address String?
+  claims  PublicClaim[]
+}
+
+model Donation {
+  id                   String          @id @default(uuid())
+  donorId              String
+  donor                DonorProfile    @relation(fields: [donorId], references: [id])
+  ngoId                String
+  ngo                  CentralNGO      @relation(fields: [ngoId], references: [id])
+  foodName             String
+  category             String
+  description          String?         @db.Text
+  foodType             String          @default("VEG")
+  quantity             Float
+  unit                 String          @default("MEALS")
+  numberOfServings     Int             @default(1)
+  preparedAt           DateTime?
+  expiryAt             DateTime
+  pickupAddress        String
+  pickupAvailability   String?
+  handlingInstructions String?         @default("REFRIGERATE")
+  notes                String?         @db.Text
+  status               String          @default("SUBMITTED")
+  isUrgent             Boolean         @default(false)
+  urgencyLevel         String          @default("NORMAL")
+  rejectionReason      String?         @db.Text
+  createdAt            DateTime        @default(now())
+  updatedAt            DateTime        @updatedAt
+
+  images        DonationImage[]
+  inventoryItem InventoryItem?
+}
+
+model DonationImage {
+  id         String   @id @default(uuid())
+  donationId String
+  donation   Donation @relation(fields: [donationId], references: [id], onDelete: Cascade)
+  url        String
+  caption    String?
+  uploadedAt DateTime @default(now())
+}
+
+model InventoryItem {
+  id                  String                 @id @default(uuid())
+  donationId          String                 @unique
+  donation            Donation               @relation(fields: [donationId], references: [id])
+  ngoId               String
+  ngo                 CentralNGO             @relation(fields: [ngoId], references: [id])
+  totalQuantity       Float
+  availableQuantity   Float
+  allocatedQuantity   Float                  @default(0)
+  deliveredQuantity   Float                  @default(0)
+  distributedQuantity Float                  @default(0)
+  remainingQuantity   Float
+  damagedQuantity     Float                  @default(0)
+  expiredQuantity     Float                  @default(0)
+  unit                String
+  expiryAt            DateTime
+  status              String                 @default("AVAILABLE")
+  createdAt           DateTime               @default(now())
+  updatedAt           DateTime               @updatedAt
+
+  transactions  InventoryTransaction[]
+  allocations   FoodAllocation[]
+  publicListing PublicListing?
+}
+
+model InventoryTransaction {
+  id              String        @id @default(uuid())
+  inventoryItemId String
+  inventoryItem   InventoryItem @relation(fields: [inventoryItemId], references: [id], onDelete: Cascade)
+  type            String
+  quantity        Float
+  unit            String?
+  note            String?       @db.Text
+  createdAt       DateTime      @default(now())
+}
+
+model FoodRequest {
+  id                     String                 @id @default(uuid())
+  organisationId         String
+  organisation           RegisteredOrganisation @relation(fields: [organisationId], references: [id], onDelete: Cascade)
+  foodType               String?                @default("VEG")
+  category               String?
+  quantity               Float
+  unit                   String                 @default("MEALS")
+  numberOfBeneficiaries  Int                    @default(1)
+  requiredBy             DateTime?
+  priority               String                 @default("NORMAL")
+  specialNotes           String?                @db.Text
+  status                 String                 @default("PENDING")
+  createdAt              DateTime               @default(now())
+
+  allocations FoodAllocation[]
+}
+
+model FoodAllocation {
+  id              String                 @id @default(uuid())
+  inventoryItemId String
+  inventoryItem   InventoryItem          @relation(fields: [inventoryItemId], references: [id])
+  organisationId  String
+  organisation    RegisteredOrganisation @relation(fields: [organisationId], references: [id])
+  requestId       String?
+  request         FoodRequest?           @relation(fields: [requestId], references: [id], onDelete: SetNull)
+  quantity        Float
+  unit            String
+  status          String                 @default("ALLOCATED")
+  matchScore      Float?
+  createdAt       DateTime               @default(now())
+
+  delivery Delivery?
+}
+
+model Delivery {
+  id                 String                 @id @default(uuid())
+  allocationId       String                 @unique
+  allocation         FoodAllocation         @relation(fields: [allocationId], references: [id])
+  organisationId     String
+  organisation       RegisteredOrganisation @relation(fields: [organisationId], references: [id])
+  pickupAddress      String
+  deliveryAddress    String
+  requiredVolunteers Int                    @default(1)
+  status             String                 @default("CREATED")
+  quantityDispatched Float
+  quantityReceived   Float?
+  receiptNotes       String?                @db.Text
+  receiptConfirmedAt DateTime?
+  createdAt          DateTime               @default(now())
+  completedAt        DateTime?
+
+  volunteerAssignments DeliveryVolunteer[]
+  proofsOfDelivery     ProofOfDelivery[]
+  distributionRecord   DistributionRecord?
+}
+
+model DeliveryVolunteer {
+  id          String           @id @default(uuid())
+  deliveryId  String
+  delivery    Delivery         @relation(fields: [deliveryId], references: [id], onDelete: Cascade)
+  volunteerId String
+  volunteer   VolunteerProfile @relation(fields: [volunteerId], references: [id])
+  status      String           @default("ASSIGNED")
+  notes       String?          @db.Text
+  assignedAt  DateTime         @default(now())
+  respondedAt DateTime?
+}
+
+model ProofOfDelivery {
+  id            String   @id @default(uuid())
+  deliveryId    String
+  delivery      Delivery @relation(fields: [deliveryId], references: [id], onDelete: Cascade)
+  uploadedById  String?
+  fileUrl       String
+  notes         String?  @db.Text
+  signatureName String?
+  uploadedAt    DateTime @default(now())
+}
+
+model DistributionRecord {
+  id                   String                  @id @default(uuid())
+  organisationId       String
+  organisation         RegisteredOrganisation  @relation(fields: [organisationId], references: [id])
+  deliveryId           String?                 @unique
+  delivery             Delivery?               @relation(fields: [deliveryId], references: [id], onDelete: SetNull)
+  beneficiaryGroupId   String?
+  beneficiaryGroup     BeneficiaryGroup?       @relation(fields: [beneficiaryGroupId], references: [id], onDelete: SetNull)
+  quantityReceived     Float
+  quantityDistributed  Float
+  quantityRemaining    Float                   @default(0)
+  quantityDamaged      Float                   @default(0)
+  numberOfBeneficiaries Int
+  distributionNotes    String?                 @db.Text
+  distributionTime     DateTime                @default(now())
+  createdAt            DateTime                @default(now())
+}
+
+model PublicListing {
+  id                String        @id @default(uuid())
+  inventoryItemId   String        @unique
+  inventoryItem     InventoryItem @relation(fields: [inventoryItemId], references: [id])
+  ngoId             String
+  ngo               CentralNGO    @relation(fields: [ngoId], references: [id])
+  title             String
+  description       String?       @db.Text
+  category          String
+  mode              String        @default("FREE")
+  pricePerUnit      Float?
+  quantityAvailable Float
+  totalQuantity     Float
+  unit              String
+  availableUntil    DateTime
+  pickupAddress     String
+  pickupInstructions String?      @db.Text
+  maxPerUser        Int?          @default(3)
+  status            String        @default("ACTIVE")
+  createdAt         DateTime      @default(now())
+
+  claims PublicClaim[]
+}
+
+model PublicClaim {
+  id           String            @id @default(uuid())
+  listingId    String
+  listing      PublicListing     @relation(fields: [listingId], references: [id])
+  publicUserId String
+  publicUser   PublicUserProfile @relation(fields: [publicUserId], references: [id])
+  quantity     Float
+  mode         String
+  totalPrice   Float             @default(0)
+  claimCode    String            @unique
+  status       String            @default("RESERVED")
+  reservedAt   DateTime          @default(now())
+  pickedUpAt   DateTime?
+}
+
+model Notification {
+  id        String   @id @default(uuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  title     String
+  message   String   @db.Text
+  type      String
+  isRead    Boolean  @default(false)
+  link      String?
+  createdAt DateTime @default(now())
+}
+
+model Complaint {
+  id           String   @id @default(uuid())
+  reporterId   String
+  reporter     User     @relation("ReporterUser", fields: [reporterId], references: [id], onDelete: Cascade)
+  targetUserId String?
+  targetUser   User?    @relation("TargetUser", fields: [targetUserId], references: [id], onDelete: SetNull)
+  subject      String
+  description  String   @db.Text
+  status       String   @default("OPEN")
+  adminNotes   String?  @db.Text
+  createdAt    DateTime @default(now())
+}
+
+model AuditLog {
+  id        String   @id @default(uuid())
+  userId    String?
+  user      User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+  action    String
+  entity    String
+  entityId  String
+  details   String?  @db.Text
+  createdAt DateTime @default(now())
+}
+
