@@ -1,4 +1,4 @@
-# TODO: add real lint + test steps once test suites exist (apps/backend/test/*).
+# TODO: add lint step once a linter is configured (unit + e2e tests are wired up below).
 name: CI
 on: [push, pull_request]
 jobs:
@@ -14,3 +14,5 @@ jobs:
       - run: pnpm --filter backend prisma:generate
       - run: pnpm --filter backend build
       - run: pnpm --filter web build
+      - run: pnpm --filter backend test
+      - run: pnpm --filter backend test:e2e

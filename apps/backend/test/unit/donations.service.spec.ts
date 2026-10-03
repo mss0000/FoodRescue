@@ -1,0 +1,90 @@
+import { BadRequestException } from '@nestjs/common';
+import { DonationsService } from '../../src/modules/donations/donations.service';
+
+function makeService(donation?: any) {
+  const donationsRepo = {
+    findById: jest.fn().mockResolvedValue(donation ?? null),
+    update: jest.fn().mockResolvedValue({ ...donation, status: 'UPDATED' }),
+    updateStatus: jest.fn().mockResolvedValue({ ...donation, status: 'REJECTED' }),
+    create: jest.fn(),
+    findByDonor: jest.fn(),
+    findAll: jest.fn(),
+  };
+  const prisma = {
+    donorProfile: { findFirst: jest.fn().mockResolvedValue(null), findUnique: jest.fn().mockResolvedValue(null) },
+    centralNGO: { findFirst: jest.fn().mockResolvedValue({ id: 'ngo-1' }), create: jest.fn() },
+    user: { findFirst: jest.fn().mockResolvedValue(null) },
+    notification: { create: jest.fn().mockResolvedValue({}) },
+    $transaction: jest.fn(),
+  };
+  const service = new DonationsService(donationsRepo as any, prisma as any);
+  return { service, donationsRepo, prisma };
+}
+
+describe('DonationsService.create', () => {
+  it('rejects a donation whose expiry is already in the past', async () => {
+    const { service, donationsRepo } = makeService();
+
+    await expect(
+      service.create('donor-1', { expiryAt: new Date(Date.now() - 3600_000).toISOString() } as any),
+    ).rejects.toBeInstanceOf(BadRequestException);
+    expect(donationsRepo.create).not.toHaveBeenCalled();
+  });
+});
+
+describe('DonationsService.update', () => {
+  it('rejects edits after the donation left CREATED/PENDING_VERIFICATION', async () => {
+    const { service, donationsRepo } = makeService({ id: 'd-1', status: 'ACCEPTED' });
+
+    await expect(service.update('d-1', { foodName: 'New name' } as any)).rejects.toBeInstanceOf(
+      BadRequestException,
+    );
+    expect(donationsRepo.update).not.toHaveBeenCalled();
+  });
+
+  it('allows edits while still PENDING_VERIFICATION', async () => {
+    const { service, donationsRepo } = makeService({ id: 'd-1', status: 'PENDING_VERIFICATION' });
+
+    const result = await service.update('d-1', { foodName: 'New name' } as any);
+
+    expect(donationsRepo.update).toHaveBeenCalledWith('d-1', { foodName: 'New name' });
+    expect(result.status).toBe('UPDATED');
+  });
+});
+
+describe('DonationsService.verify (rejection path)', () => {
+  it('requires a rejectionReason when rejecting', async () => {
+    const { service } = makeService({ id: 'd-1', status: 'PENDING_VERIFICATION' });
+
+    await expect(service.verify('d-1', { accept: false } as any)).rejects.toBeInstanceOf(
+      BadRequestException,
+    );
+  });
+
+  it('sets status to REJECTED with a reason and notifies the donor', async () => {
+    const { service, donationsRepo, prisma } = makeService({
+      id: 'd-1',
+      status: 'PENDING_VERIFICATION',
+      foodName: 'Biryani',
+      donorId: 'donor-1',
+    });
+    prisma.donorProfile.findUnique.mockResolvedValue({ userId: 'user-1' });
+
+    const result = await service.verify('d-1', {
+      accept: false,
+      rejectionReason: 'Not fit for distribution',
+    } as any);
+
+    expect(donationsRepo.updateStatus).toHaveBeenCalledWith(
+      'd-1',
+      'REJECTED',
+      expect.objectContaining({ rejectionReason: 'Not fit for distribution' }),
+    );
+    expect(prisma.notification.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({ userId: 'user-1', type: 'DONATION_REJECTED' }),
+      }),
+    );
+    expect(result.donation.status).toBe('REJECTED');
+  });
+});

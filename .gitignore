@@ -5,3 +5,4 @@ dist/
 .DS_Store
 apps/web/dist/
 apps/backend/prisma/migrations/**/migration.sql
+apps/backend/prisma/test-e2e.db*
