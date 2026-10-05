@@ -6,11 +6,15 @@ function makeService(opts: {
   listing?: any;
   publicUser?: any;
   inventoryItem?: any;
+  notifications?: any;
+  users?: any[];
 }) {
   const {
     listing = null,
     publicUser = { id: 'pu-1', userId: 'u-1' },
     inventoryItem = { id: 'inv-1', remainingQuantity: 50, unit: 'MEALS', donation: {} },
+    notifications = undefined,
+    users = [],
   } = opts;
 
   const tx = {
@@ -27,8 +31,11 @@ function makeService(opts: {
     inventoryItem: { findUnique: jest.fn().mockResolvedValue(inventoryItem) },
     notification: { create: jest.fn().mockResolvedValue({ id: 'n-1' }) },
   };
-  const prisma = { $transaction: jest.fn(async (cb: any) => cb(tx)) };
-  const service = new MarketplaceService(prisma as any);
+  const prisma = {
+    $transaction: jest.fn(async (cb: any) => cb(tx)),
+    user: { findMany: jest.fn().mockResolvedValue(users) },
+  };
+  const service = new MarketplaceService(prisma as any, notifications);
   return { service, prisma, tx };
 }
 
@@ -133,5 +140,136 @@ describe('MarketplaceService.publish', () => {
       }),
     ).rejects.toBeInstanceOf(BadRequestException);
     expect(prisma.$transaction).not.toHaveBeenCalled();
+  });
+});
+
+describe('MarketplaceService.publish — new listing broadcast', () => {
+  const validPublish = {
+    inventoryItemId: 'inv-1',
+    title: 'Surplus vegetable trays',
+    mode: 'FREE' as const,
+    quantity: 10,
+    unit: 'MEALS',
+    availableUntil: new Date(Date.now() + 86_400_000).toISOString(),
+  };
+
+  // `order` records the relative order of "committed" (transaction resolved) vs
+// "notified" (broadcast sent) so we can prove the broadcast is post-commit.
+  function makePublishService(
+    users: any[],
+    notifications: any = { notifyMany: jest.fn() },
+    order: string[] = [],
+  ) {
+    const tx = {
+      inventoryItem: {
+        findUnique: jest.fn().mockResolvedValue({
+          id: 'inv-1',
+          remainingQuantity: 50,
+          availableQuantity: 50,
+          unit: 'MEALS',
+          donation: { description: 'desc', category: 'VEG', pickupAddress: 'Hub' },
+        }),
+        update: jest.fn().mockResolvedValue({}),
+      },
+      publicListing: {
+        findUnique: jest.fn().mockResolvedValue(null),
+        create: jest.fn().mockResolvedValue({
+          id: 'l-new',
+          title: validPublish.title,
+          mode: 'FREE',
+          quantityAvailable: 10,
+          unit: 'MEALS',
+          pickupAddress: 'Hub',
+          availableUntil: new Date(),
+        }),
+      },
+      inventoryTransaction: { create: jest.fn().mockResolvedValue({}) },
+    };
+
+    const prisma = {
+      $transaction: jest.fn(async (cb: any) => {
+        order.push('committed');
+        return cb(tx);
+      }),
+      user: { findMany: jest.fn().mockResolvedValue(users) },
+    };
+    const service = new MarketplaceService(prisma as any, notifications);
+    return { service, prisma, tx, notifications };
+  }
+
+  it('notifies every active user when a listing goes live', async () => {
+    const notifications = { notifyMany: jest.fn().mockResolvedValue({ count: 3 }) };
+    const { service } = makePublishService(
+      [{ id: 'u-1' }, { id: 'u-2' }, { id: 'u-3' }],
+      notifications,
+    );
+
+    await service.publish('ngo-1', validPublish, 'u-publisher');
+
+    expect(notifications.notifyMany).toHaveBeenCalledTimes(1);
+    const [recipients, type, message, title, link] = notifications.notifyMany.mock.calls[0];
+    expect(recipients).toEqual(['u-1', 'u-2', 'u-3']);
+    expect(type).toBe('PUBLIC_LISTING_AVAILABLE');
+    expect(title).toBe('New Surplus Food Available');
+    expect(message).toContain('Surplus vegetable trays');
+    expect(link).toBe('/marketplace/l-new');
+  });
+
+  it('never notifies the publisher about their own listing', async () => {
+    const notifications = { notifyMany: jest.fn().mockResolvedValue({ count: 2 }) };
+    const { service } = makePublishService([{ id: 'u-1' }, { id: 'u-2' }], notifications);
+
+    await service.publish('ngo-1', validPublish, 'u-1');
+
+    const [recipients] = notifications.notifyMany.mock.calls[0];
+    expect(recipients).toEqual(['u-2']);
+  });
+
+  it('only targets ACTIVE accounts', async () => {
+    const notifications = { notifyMany: jest.fn().mockResolvedValue({ count: 1 }) };
+    const { service, prisma } = makePublishService([{ id: 'u-1' }], notifications);
+
+    await service.publish('ngo-1', validPublish, 'u-publisher');
+
+    expect(prisma.user.findMany).toHaveBeenCalledWith({
+      where: { status: 'ACTIVE' },
+      select: { id: true },
+    });
+  });
+
+  it('broadcasts only AFTER the transaction commits', async () => {
+    const order: string[] = [];
+    const notifications = {
+      notifyMany: jest.fn(async () => {
+        order.push('notified');
+        return { count: 1 };
+      }),
+    };
+    const { service } = makePublishService([{ id: 'u-1' }], notifications, order);
+
+    await service.publish('ngo-1', validPublish, 'u-publisher');
+
+    expect(order).toEqual(['committed', 'notified']);
+  });
+
+  it('still publishes when the notification broadcast fails', async () => {
+    const notifications = {
+      notifyMany: jest.fn().mockRejectedValue(new Error('notifications table down')),
+    };
+    const { service, tx } = makePublishService([{ id: 'u-1' }], notifications);
+
+    const result = await service.publish('ngo-1', validPublish, 'u-publisher');
+
+    expect(result.id).toBe('l-new');
+    expect(tx.publicListing.create).toHaveBeenCalled();
+  });
+
+  it('does not broadcast when the notifications service is not wired (@Optional)', async () => {
+    // `null` (rather than `undefined`) so the factory's default mock is not applied.
+    const { service, prisma } = makePublishService([{ id: 'u-1' }], null);
+
+    await service.publish('ngo-1', validPublish, 'u-publisher');
+
+    expect(prisma.user.findMany).not.toHaveBeenCalled();
   });
 });

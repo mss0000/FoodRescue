@@ -1,66 +1,19 @@
-import React, { useEffect, useState } from 'react';
+import React from 'react';
 import { Link } from 'react-router-dom';
 import { apiClient } from '../../../services/api-client';
+import { demoInventory } from '../../../lib/demo-data';
+import { useDemoData } from '../../../hooks/useDemoData';
 import { StatusBadge } from '../../../components/ui/StatusBadge';
 import { QuantityBar } from '../../../components/ui/QuantityBar';
 import { ArrowLeft, Sparkles, AlertTriangle, Package, RefreshCw, ShoppingBag } from 'lucide-react';
 
 export default function NgoInventory() {
-  const [items, setItems] = useState<any[]>([]);
-  const [filterExpiring, setFilterExpiring] = useState(false);
-  const [loading, setLoading] = useState(true);
-
-  useEffect(() => {
-    fetchInventory();
-  }, []);
-
-  const fetchInventory = async () => {
-    setLoading(true);
-    try {
-      const res = await apiClient.get('/inventory');
-      setItems(res.data || []);
-    } catch {
-      // Fallback demo data
-      setItems([
-        {
-          id: 'seed-inv-1',
-          totalQuantity: 45,
-          availableQuantity: 45,
-          allocatedQuantity: 0,
-          deliveredQuantity: 0,
-          distributedQuantity: 0,
-          remainingQuantity: 45,
-          unit: 'MEALS',
-          expiryAt: new Date(Date.now() + 18000000).toISOString(),
-          status: 'AVAILABLE',
-          donation: {
-            foodName: 'Cooked Vegetable Biryani & Dal',
-            category: 'COOKED_MEALS',
-            pickupAddress: 'Grand Palace Hotel, Banquet Kitchen',
-          },
-        },
-        {
-          id: 'seed-inv-2',
-          totalQuantity: 80,
-          availableQuantity: 35,
-          allocatedQuantity: 45,
-          deliveredQuantity: 45,
-          distributedQuantity: 45,
-          remainingQuantity: 35,
-          unit: 'MEALS',
-          expiryAt: new Date(Date.now() + 7200000).toISOString(),
-          status: 'PARTIALLY_ALLOCATED',
-          donation: {
-            foodName: 'Gourmet Sandwiches & Wraps',
-            category: 'SANDWICHES',
-            pickupAddress: 'Tech Park Cafe, Block 4',
-          },
-        }
-      ]);
-    } finally {
-      setLoading(false);
-    }
-  };
+  const { data, loading, error: loadError, reload } = useDemoData<any[]>(
+    demoInventory,
+    async () => (await apiClient.get('/inventory')).data || [],
+  );
+  const items = data || [];
+  const [filterExpiring, setFilterExpiring] = React.useState(false);
 
   const now = new Date().getTime();
   const displayedItems = filterExpiring
@@ -93,7 +46,7 @@ export default function NgoInventory() {
             {filterExpiring ? 'Showing Expiring Soon' : 'Filter Expiring (<24h)'}
           </button>
           <button
-            onClick={fetchInventory}
+            onClick={reload}
             className="p-2 border border-slate-200 rounded-xl bg-white text-slate-600 hover:bg-slate-50 transition"
             title="Refresh"
           >
@@ -102,10 +55,20 @@ export default function NgoInventory() {
         </div>
       </div>
 
+      {loadError && (
+        <p role="alert" className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">
+          {loadError}
+        </p>
+      )}
+
       <div className="grid grid-cols-1 gap-4">
         {displayedItems.length === 0 ? (
           <div className="bg-white rounded-2xl p-12 text-center text-slate-400 text-xs border border-slate-200">
-            No inventory items found. Check verification queue for newly incoming food.
+            {loading
+              ? 'Loading inventory…'
+              : loadError
+              ? 'Inventory could not be loaded.'
+              : 'No inventory items found. Check verification queue for newly incoming food.'}
           </div>
         ) : (
           displayedItems.map((item) => {

@@ -17,7 +17,7 @@ A centralized food rescue and redistribution web platform designed to eliminate 
    - **Registered Organisation**: Submit food requirements, manage beneficiary groups and dietary headcounts, confirm delivery receipts, and log meals served.
    - **Volunteer Courier**: Set availability status, view vehicle capacity match, accept/decline rescue tasks, update trip statuses (`READY_FOR_PICKUP` → `PICKED_UP` → `IN_TRANSIT` → `DELIVERED`), and upload digital Proof-of-Delivery (POD).
    - **Public Marketplace**: Search and reserve free or low-cost surplus portions with unique pickup claim codes before expiration.
-   - **Platform Admin**: User management, verification approvals, system audit logs, and complaint resolution.
+   - **Platform Admin**: User management (suspending an account is confirmed first, and the API refuses to suspend your own account or the last active administrator, so the platform cannot be locked out), verification approvals, system audit logs, and complaint resolution.
 
 3. **Smart Need-Based Allocation Engine**:
    - Multi-criteria rule-based algorithm ranking recipient organisations by:
@@ -83,7 +83,28 @@ npm --prefix apps/web run dev
 
 ---
 
-## 👥 Demo Accounts (Password: `password123`)
+## 🧪 Demo Mode vs. Live Mode
+
+SharePlate has two mutually exclusive data modes, toggled from the navbar:
+
+| | **Demo Mode** (on) | **Live Mode** (off) |
+|---|---|---|
+| Data source | Fabricated fixtures in `apps/web/src/lib/demo-data.ts` | Real rows from the database |
+| API calls | None — screens render locally | Every screen queries `/api/*` |
+| Purpose | Demos & presentations | Running the actual system |
+
+- **Picking a demo account switches demo mode on automatically.**
+- Demo mode is **not persisted** — it lives in React state only, so restarting the
+  backend (or reloading the page) reverts it to the demo default.
+- In live mode **no made-up values are ever rendered**: a failed request shows an
+  error, never a fallback fixture.
+- `useDemoData` (`apps/web/src/hooks/useDemoData.ts`) is the single place this
+  rule is enforced, so new screens cannot accidentally leak demo data.
+
+### Demo Personas
+
+Selecting any of these signs you in **and** enables demo mode. They can also be
+reached from the 1-click role switcher bar at the top of the UI.
 
 | Role | Email | Name / Organisation |
 |---|---|---|
@@ -92,9 +113,33 @@ npm --prefix apps/web run dev
 | **Registered Org** | `org@sunshine.org` | Sister Mary Teresa (Sunshine Children's Home) |
 | **Volunteer** | `volunteer@rivera.com` | Alex Rivera (Van Courier) |
 | **Public User** | `public@user.com` | Elena Gomez |
-| **Admin** | `admin@shareplate.org` | Sarah Jenkins |
 
-*(You can also use the 1-Click Demo Role Switcher bar at the top of the web UI to instantly switch personas without typing credentials!)*
+### 🔐 Administrator sign-in (Live Mode only)
+
+`PLATFORM_ADMIN` is deliberately **not** a demo persona — administrators mutate
+real records, so they can never be impersonated by a demo shortcut.
+
+1. Toggle **demo mode off** (navbar → *Exit Demo*).
+2. A dedicated *Administrator sign-in* panel appears on `/login`.
+3. Sign in with real credentials (`admin@shareplate.org`, password `password123`
+   after seeding).
+
+The panel validates the role after authentication and refuses non-admin accounts
+rather than silently dropping them into the normal portal.
+
+> **Enabling the demo switcher**
+> Demo sign-in needs demo auth switched on for both apps:
+> - `apps/backend/.env` → `ENABLE_DEMO_AUTH="true"`
+> - `apps/web/.env` → `VITE_ENABLE_DEMO_MODE="true"` (unset also works in `vite dev`)
+>
+> Leave `ENABLE_DEMO_AUTH="false"` in any shared or production deployment:
+> `POST /api/auth/quick-login` is a public endpoint that issues a real JWT for the
+> seeded user of the requested role. It never falls back to an arbitrary account,
+> returns `403` unless the flag is explicitly `"true"`, and rejects
+> `PLATFORM_ADMIN`.
+>
+> If a role returns `404 No demo account found`, the database is not seeded — run
+> `npm --prefix apps/backend run seed`.
 
 ---
 

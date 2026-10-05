@@ -1,21 +1,24 @@
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
+import { useAuth } from '../../../app/auth-context';
 import { apiClient } from '../../../services/api-client';
+import { demoAllocationSuggestions, demoInventory } from '../../../lib/demo-data';
+import { useDemoData } from '../../../hooks/useDemoData';
 import { StatusBadge } from '../../../components/ui/StatusBadge';
 import { Modal } from '../../../components/ui/Modal';
-import { 
-  ArrowLeft, 
-  Sparkles, 
-  Building2, 
-  Users, 
-  CheckCircle2, 
-  Clock, 
+import {
+  ArrowLeft,
+  Sparkles,
+  Building2,
+  Users,
+  CheckCircle2,
+  Clock,
   AlertTriangle,
   ArrowRight
 } from 'lucide-react';
 
 export default function NgoAllocations() {
-  const [inventory, setInventory] = useState<any[]>([]);
+  const { demoMode } = useAuth();
   const [selectedItem, setSelectedItem] = useState<any>(null);
   const [suggestions, setSuggestions] = useState<any[]>([]);
   const [loadingSuggestions, setLoadingSuggestions] = useState(false);
@@ -28,50 +31,36 @@ export default function NgoAllocations() {
   const [submitting, setSubmitting] = useState(false);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
 
-  useEffect(() => {
-    fetchAvailableInventory();
-  }, []);
+  // Demo mode yields the fabricated ledger, so every allocation step below can
+  // be demonstrated end-to-end without a seeded database.
+  const { data: inventory } = useDemoData<any[]>(
+    () => demoInventory().filter((i: any) => i.remainingQuantity > 0),
+    async () => ((await apiClient.get('/inventory')).data || []).filter((i: any) => i.remainingQuantity > 0),
+  );
 
-  const fetchAvailableInventory = async () => {
-    try {
-      const res = await apiClient.get('/inventory');
-      const avail = (res.data || []).filter((i: any) => i.remainingQuantity > 0);
-      setInventory(avail);
-      if (avail.length > 0) {
-        handleSelectItem(avail[0]);
-      }
-    } catch {
-      // Fallback
-      const mockAvail = [
-        {
-          id: 'seed-inv-1',
-          remainingQuantity: 45,
-          unit: 'MEALS',
-          expiryAt: new Date(Date.now() + 18000000).toISOString(),
-          donation: { foodName: 'Cooked Vegetable Biryani & Dal', pickupAddress: 'Grand Palace Hotel' },
-        },
-        {
-          id: 'seed-inv-2',
-          remainingQuantity: 35,
-          unit: 'MEALS',
-          expiryAt: new Date(Date.now() + 7200000).toISOString(),
-          donation: { foodName: 'Gourmet Sandwiches & Wraps', pickupAddress: 'Tech Park Cafe' },
-        }
-      ];
-      setInventory(mockAvail);
-      handleSelectItem(mockAvail[0]);
+  const selectFirstItem = (items: any[]) => {
+    if (items.length > 0 && !selectedItem) {
+      handleSelectItem(items[0]);
     }
   };
+
+  // Keep the panel in sync when data arrives from either source.
+  React.useEffect(() => {
+    if (inventory?.length) selectFirstItem(inventory);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [inventory]);
 
   const handleSelectItem = async (item: any) => {
     setSelectedItem(item);
     setLoadingSuggestions(true);
     setSuccessMsg(null);
     try {
-      const res = await apiClient.get(`/allocations/suggest/${item.id}`);
-      setSuggestions(res.data || []);
-      if (res.data && res.data.length > 0) {
-        const top = res.data[0];
+      const suggestions = demoMode
+        ? demoAllocationSuggestions(item.id)
+        : (await apiClient.get(`/allocations/suggest/${item.id}`)).data || [];
+      setSuggestions(suggestions);
+      if (suggestions.length > 0) {
+        const top = suggestions[0];
         setAllocationForm({
           organisationId: top.organisationId,
           quantity: String(Math.min(item.remainingQuantity, top.recommendedQuantity || item.remainingQuantity)),
@@ -80,33 +69,7 @@ export default function NgoAllocations() {
         });
       }
     } catch {
-      // Mock suggestions
-      const mockSug = [
-        {
-          organisationId: 'seed-org-1',
-          name: "Sunshine Children's Home",
-          beneficiaries: 65,
-          matchScore: 92,
-          reasons: ['Capacity match (65 children)', 'Urgent active food request', 'Compatible food type (Vegetarian)'],
-          recommendedQuantity: 45,
-          requestId: 'seed-req-1',
-        },
-        {
-          organisationId: 'seed-org-2',
-          name: 'Hope Community Shelter',
-          beneficiaries: 80,
-          matchScore: 78,
-          reasons: ['Shelter capacity (80 beds)', 'Nearby distribution location'],
-          recommendedQuantity: 40,
-        }
-      ];
-      setSuggestions(mockSug);
-      setAllocationForm({
-        organisationId: mockSug[0].organisationId,
-        quantity: String(item.remainingQuantity),
-        requestId: mockSug[0].requestId || '',
-        matchScore: mockSug[0].matchScore,
-      });
+      alert('Could not load allocation suggestions. Please try again.');
     } finally {
       setLoadingSuggestions(false);
     }
@@ -116,21 +79,25 @@ export default function NgoAllocations() {
     e.preventDefault();
     if (!selectedItem || !allocationForm.organisationId) return;
     setSubmitting(true);
-    try {
-      await apiClient.post('/allocations', {
-        inventoryItemId: selectedItem.id,
-        organisationId: allocationForm.organisationId,
-        quantity: Number(allocationForm.quantity),
-        requestId: allocationForm.requestId || undefined,
-        matchScore: allocationForm.matchScore,
-      });
-      setSuccessMsg(`Successfully allocated ${allocationForm.quantity} ${selectedItem.unit} and created Delivery Task!`);
-      fetchAvailableInventory();
-    } catch (err: any) {
-      alert(err?.response?.data?.message || 'Allocation failed');
-    } finally {
-      setSubmitting(false);
+    // Demo mode has no backend to persist to — the success message alone
+    // demonstrates the confirmation step.
+    if (!demoMode) {
+      try {
+        await apiClient.post('/allocations', {
+          inventoryItemId: selectedItem.id,
+          organisationId: allocationForm.organisationId,
+          quantity: Number(allocationForm.quantity),
+          requestId: allocationForm.requestId || undefined,
+          matchScore: allocationForm.matchScore,
+        });
+      } catch (err: any) {
+        alert(err?.response?.data?.message || 'Allocation failed');
+        setSubmitting(false);
+        return;
+      }
     }
+    setSuccessMsg(`Successfully allocated ${allocationForm.quantity} ${selectedItem.unit} and created Delivery Task!`);
+    setSubmitting(false);
   };
 
   return (

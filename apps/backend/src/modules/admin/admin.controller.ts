@@ -2,8 +2,10 @@ import { Body, Controller, Get, Param, Patch, Query, UseGuards } from '@nestjs/c
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { RolesGuard } from '../../common/guards/roles.guard';
 import { Roles } from '../../common/decorators/roles.decorator';
+import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { UserRole } from '../../common/enums';
-import { AdminService } from './admin.service';
+import { AdminService, AdminActor } from './admin.service';
+import { UpdateUserStatusDto } from './dto/update-user-status.dto';
 
 @Controller('admin')
 @UseGuards(JwtAuthGuard, RolesGuard)
@@ -18,8 +20,12 @@ export class AdminController {
 
   @UseGuards(JwtAuthGuard)
   @Patch('users/:id/status')
-  updateUserStatus(@Param('id') id: string, @Body('status') status: string) {
-    return this.adminService.updateUserStatus(id, status);
+  updateUserStatus(
+    @Param('id') id: string,
+    @Body() body: UpdateUserStatusDto,
+    @CurrentUser() actor: AdminActor,
+  ) {
+    return this.adminService.updateUserStatus(id, body.status, actor);
   }
 
   @Get('verifications')

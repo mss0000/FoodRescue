@@ -1,7 +1,8 @@
-import React, { useEffect, useState } from 'react';
+import React from 'react';
 import { Link } from 'react-router-dom';
-import { useAuth } from '../../../app/auth-context';
 import { donationService } from '../../../services/donation.service';
+import { demoDonations } from '../../../lib/demo-data';
+import { useDemoData } from '../../../hooks/useDemoData';
 import { StatCard } from '../../../components/ui/StatCard';
 import { StatusBadge } from '../../../components/ui/StatusBadge';
 import { 
@@ -16,56 +17,11 @@ import {
 } from 'lucide-react';
 
 export default function DonorDashboard() {
-  const { demoMode } = useAuth();
-  const [donations, setDonations] = useState<any[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [loadError, setLoadError] = useState('');
-
-  useEffect(() => {
-    setLoading(true);
-    setLoadError('');
-    donationService
-      .listMine()
-      .then((data) => {
-        setDonations(data || []);
-      })
-      .catch((error) => {
-        if (demoMode) {
-          setDonations([
-            {
-              id: 'seed-donation-1',
-              foodName: 'Cooked Vegetable Biryani & Dal',
-              category: 'COOKED_MEALS',
-              quantity: 45,
-              unit: 'MEALS',
-              servings: 45,
-              status: 'AVAILABLE',
-              pickupAddress: 'Grand Palace Hotel, Banquet Kitchen, MG Road',
-              expiryAt: new Date(Date.now() + 18000000).toISOString(),
-              isUrgent: false,
-            },
-            {
-              id: 'seed-donation-2',
-              foodName: 'Assorted Gourmet Sandwiches & Wraps',
-              category: 'SANDWICHES',
-              quantity: 80,
-              unit: 'MEALS',
-              servings: 80,
-              status: 'PARTIALLY_ALLOCATED',
-              pickupAddress: 'Tech Park Cafe, Block 4, Whitefield',
-              expiryAt: new Date(Date.now() + 7200000).toISOString(),
-              isUrgent: true,
-            }
-          ]);
-          return;
-        }
-
-        setDonations([]);
-        setLoadError('Could not load your donations. Check your connection and try again.');
-        console.error('Failed to load donor dashboard donations', error);
-      })
-      .finally(() => setLoading(false));
-  }, [demoMode]);
+  const { data, loading, error: loadError } = useDemoData<any[]>(
+    demoDonations,
+    async () => (await donationService.listMine()) || [],
+  );
+  const donations = data || [];
 
   const totalDonatedMeals = donations.reduce((sum, d) => sum + (Number(d.quantity) || 0), 0);
   const activeDonations = donations.filter(d => !['COMPLETED', 'REJECTED'].includes(d.status)).length;

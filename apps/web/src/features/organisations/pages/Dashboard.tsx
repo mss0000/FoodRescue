@@ -1,28 +1,26 @@
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../../../app/auth-context';
 import { apiClient } from '../../../services/api-client';
+import { demoOrgProfile } from '../../../lib/demo-data';
+import { useDemoData } from '../../../hooks/useDemoData';
 import { StatCard } from '../../../components/ui/StatCard';
 import { StatusBadge } from '../../../components/ui/StatusBadge';
 import { Modal } from '../../../components/ui/Modal';
-import { 
-  Building2, 
-  Users, 
-  Truck, 
-  Package, 
-  PlusCircle, 
-  CheckCircle2, 
-  Clock, 
+import {
+  Building2,
+  Users,
+  Truck,
+  Package,
+  PlusCircle,
+  CheckCircle2,
+  Clock,
   ArrowRight,
   ClipboardList
 } from 'lucide-react';
 
 export default function OrgDashboard() {
   const { demoMode } = useAuth();
-  const [profile, setProfile] = useState<any>(null);
-  const [beneficiaries, setBeneficiaries] = useState<any[]>([]);
-  const [allocations, setAllocations] = useState<any[]>([]);
-  const [incomingDeliveries, setIncomingDeliveries] = useState<any[]>([]);
   const [isConfirmModalOpen, setIsConfirmModalOpen] = useState(false);
   const [isDistributeModalOpen, setIsDistributeModalOpen] = useState(false);
   const [selectedDelivery, setSelectedDelivery] = useState<any>(null);
@@ -34,96 +32,53 @@ export default function OrgDashboard() {
     numberOfBeneficiaries: '',
     distributionNotes: '',
   });
-  const [loadError, setLoadError] = useState('');
 
-  useEffect(() => {
-    fetchOrgData();
-  }, [demoMode]);
-
-  const fetchOrgData = async () => {
-    setLoadError('');
-    try {
-      const res = await apiClient.get('/organisations/profile');
-      const data = res.data;
-      setProfile(data);
-      setBeneficiaries(data.beneficiaryGroups || []);
-      setAllocations(data.allocations || []);
-      const deliveries = (data.allocations || [])
-        .map((a: any) => a.delivery)
-        .filter(Boolean);
-      setIncomingDeliveries(deliveries);
-    } catch (error) {
-      if (demoMode) {
-        setProfile({
-          name: "Sunshine Children's Home",
-          capacity: 65,
-          address: '42 Orchard Road, Bangalore',
-          verificationStatus: 'APPROVED',
-        });
-        setBeneficiaries([
-          { id: 'seed-bg-1', name: 'Primary Dormitory Children', numberOfPeople: 45, dietaryRequirements: 'VEGETARIAN' },
-          { id: 'seed-bg-2', name: 'Elder Care Ward', numberOfPeople: 20, dietaryRequirements: 'SOFT_DIET' },
-        ]);
-        setAllocations([
-          {
-            id: 'seed-alloc-1',
-            quantity: 45,
-            unit: 'MEALS',
-            status: 'ALLOCATED',
-            inventoryItem: { donation: { foodName: 'Cooked Vegetable Biryani & Dal' } },
-            delivery: {
-              id: 'seed-del-mock',
-              quantityDispatched: 45,
-              status: 'IN_TRANSIT',
-              pickupAddress: 'Grand Palace Hotel Kitchen',
-            }
-          }
-        ]);
-        return;
-      }
-
-      setProfile(null);
-      setBeneficiaries([]);
-      setAllocations([]);
-      setIncomingDeliveries([]);
-      setLoadError('Could not load your organisation dashboard. Check your connection and try again.');
-      console.error('Failed to load organisation dashboard data', error);
-    }
-  };
+  const { data, loading, error: loadError } = useDemoData<any>(
+    demoOrgProfile,
+    async () => (await apiClient.get('/organisations/profile')).data,
+  );
+  const profile = data ?? null;
+  const beneficiaries = data?.beneficiaryGroups ?? [];
+  const allocations = data?.allocations ?? [];
+  const incomingDeliveries = allocations.map((a: any) => a.delivery).filter(Boolean);
 
   const handleConfirmReceipt = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedDelivery) return;
-    try {
-      await apiClient.post(`/organisations/deliveries/${selectedDelivery.id}/confirm-receipt`, {
-        quantityReceived: Number(receiptForm.quantityReceived),
-        receiptNotes: receiptForm.receiptNotes,
-      });
-      setIsConfirmModalOpen(false);
-      fetchOrgData();
-    } catch (err: any) {
-      alert(err?.response?.data?.message || 'Receipt confirmation failed');
+    if (!demoMode) {
+      try {
+        await apiClient.post(`/organisations/deliveries/${selectedDelivery.id}/confirm-receipt`, {
+          quantityReceived: Number(receiptForm.quantityReceived),
+          receiptNotes: receiptForm.receiptNotes,
+        });
+      } catch (err: any) {
+        alert(err?.response?.data?.message || 'Receipt confirmation failed');
+        return;
+      }
     }
+    setIsConfirmModalOpen(false);
   };
 
   const handleRecordDistribution = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!profile?.id) return;
-    try {
-      await apiClient.post(`/organisations/${profile.id}/distributions`, {
-        deliveryId: selectedDelivery?.id,
-        beneficiaryGroupId: distributeForm.beneficiaryGroupId || undefined,
-        quantityReceived: Number(receiptForm.quantityReceived || selectedDelivery?.quantityDispatched || 0),
-        quantityDistributed: Number(distributeForm.quantityDistributed),
-        quantityDamaged: Number(distributeForm.quantityDamaged || 0),
-        numberOfBeneficiaries: Number(distributeForm.numberOfBeneficiaries),
-        distributionNotes: distributeForm.distributionNotes,
-      });
-      setIsDistributeModalOpen(false);
-      fetchOrgData();
-    } catch (err: any) {
-      alert(err?.response?.data?.message || 'Failed to record distribution');
+    if (!demoMode) {
+      try {
+        await apiClient.post(`/organisations/${profile.id}/distributions`, {
+          deliveryId: selectedDelivery?.id,
+          beneficiaryGroupId: distributeForm.beneficiaryGroupId || undefined,
+          quantityReceived: Number(receiptForm.quantityReceived || selectedDelivery?.quantityDispatched || 0),
+          quantityDistributed: Number(distributeForm.quantityDistributed),
+          quantityDamaged: Number(distributeForm.quantityDamaged || 0),
+          numberOfBeneficiaries: Number(distributeForm.numberOfBeneficiaries),
+          distributionNotes: distributeForm.distributionNotes,
+        });
+      } catch (err: any) {
+        alert(err?.response?.data?.message || 'Failed to record distribution');
+        return;
+      }
     }
+    setIsDistributeModalOpen(false);
   };
 
   return (

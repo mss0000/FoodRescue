@@ -1,28 +1,17 @@
-import React, { useEffect, useState } from 'react';
+import React from 'react';
 import { Link } from 'react-router-dom';
 import { apiClient } from '../../../services/api-client';
+import { demoVolunteerTasks } from '../../../lib/demo-data';
+import { useDemoData } from '../../../hooks/useDemoData';
 import { StatusBadge } from '../../../components/ui/StatusBadge';
 import { ArrowLeft, Truck, CheckCircle2 } from 'lucide-react';
 
 export default function VolunteerTasks() {
-  const [availableTasks, setAvailableTasks] = useState<any[]>([]);
-  const [loading, setLoading] = useState(true);
-
-  useEffect(() => {
-    fetchTasks();
-  }, []);
-
-  const fetchTasks = async () => {
-    setLoading(true);
-    try {
-      const res = await apiClient.get('/deliveries/available');
-      setAvailableTasks(res.data || []);
-    } catch {
-      setAvailableTasks([]);
-    } finally {
-      setLoading(false);
-    }
-  };
+  const { data, loading, error: loadError } = useDemoData<any[]>(
+    demoVolunteerTasks,
+    async () => (await apiClient.get('/deliveries/available')).data || [],
+  );
+  const availableTasks = data || [];
 
   return (
     <div className="space-y-6">
@@ -37,11 +26,21 @@ export default function VolunteerTasks() {
         </div>
       </div>
 
+      {loadError && (
+        <p role="alert" className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">
+          {loadError}
+        </p>
+      )}
+
       <div className="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
         <div className="divide-y divide-slate-100">
           {availableTasks.length === 0 ? (
             <div className="p-12 text-center text-slate-400 text-xs">
-              No new unassigned tasks right now. Check back shortly as new allocations occur!
+              {loading
+                ? 'Loading available tasks…'
+                : loadError
+                ? 'Tasks could not be loaded.'
+                : 'No new unassigned tasks right now. Check back shortly as new allocations occur!'}
             </div>
           ) : (
             availableTasks.map((task) => (

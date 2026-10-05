@@ -1,5 +1,6 @@
 import React, { FormEvent, useState } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
+import { useAuth } from '../../../app/auth-context';
 import { donationService } from '../../../services/donation.service';
 import { apiClient } from '../../../services/api-client';
 import { 
@@ -14,6 +15,7 @@ import {
 
 export default function CreateDonation() {
   const navigate = useNavigate();
+  const { demoMode } = useAuth();
   const [form, setForm] = useState({
     foodName: '',
     category: 'COOKED_MEALS',
@@ -50,13 +52,19 @@ export default function CreateDonation() {
         ...prev,
         images: [...prev.images, res.data.url],
       }));
-    } catch {
-      // Fallback placeholder image for demo
-      const demoImg = 'https://images.unsplash.com/photo-1546069901-ba9599a7e63c?auto=format&fit=crop&w=600&q=80';
-      setForm((prev) => ({
-        ...prev,
-        images: [...prev.images, demoImg],
-      }));
+    } catch (err: any) {
+      if (demoMode) {
+        // Demo placeholder so the photo step can be demonstrated without an
+        // uploads backend. Outside demo mode a genuine failure is surfaced —
+        // silently attaching a stock photo would misrepresent the record.
+        const demoImg = 'https://images.unsplash.com/photo-1546069901-ba9599a7e63c?auto=format&fit=crop&w=600&q=80';
+        setForm((prev) => ({
+          ...prev,
+          images: [...prev.images, demoImg],
+        }));
+      } else {
+        setError(err?.response?.data?.message || 'Could not upload the photo. Please try again.');
+      }
     } finally {
       setUploading(false);
     }

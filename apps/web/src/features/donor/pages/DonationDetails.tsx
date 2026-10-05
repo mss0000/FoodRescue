@@ -1,51 +1,31 @@
-import React, { useEffect, useState } from 'react';
+import React from 'react';
 import { useParams, Link } from 'react-router-dom';
 import { donationService } from '../../../services/donation.service';
+import { demoDonationById } from '../../../lib/demo-data';
+import { useDemoData } from '../../../hooks/useDemoData';
 import { StatusBadge } from '../../../components/ui/StatusBadge';
 import { TraceabilityTimeline } from '../../../components/ui/TraceabilityTimeline';
-import { 
-  ArrowLeft, 
-  MapPin, 
-  Clock, 
-  CheckCircle, 
-  AlertTriangle, 
-  ShieldCheck, 
-  Calendar, 
-  Utensils 
+import {
+  ArrowLeft,
+  MapPin,
+  Clock,
+  CheckCircle,
+  AlertTriangle,
+  ShieldCheck,
+  Calendar,
+  Utensils
 } from 'lucide-react';
 
 export default function DonationDetails() {
   const { id } = useParams<{ id: string }>();
-  const [donation, setDonation] = useState<any>(null);
-  const [loading, setLoading] = useState(true);
-
-  useEffect(() => {
-    if (id) {
-      donationService
-        .getOne(id)
-        .then(setDonation)
-        .catch(() => {
-          // Fallback mock
-          setDonation({
-            id,
-            foodName: 'Assorted Gourmet Sandwiches & Wraps',
-            category: 'SANDWICHES',
-            quantity: 80,
-            unit: 'MEALS',
-            numberOfServings: 80,
-            foodType: 'VEG',
-            status: 'PARTIALLY_ALLOCATED',
-            pickupAddress: 'Tech Park Cafe, Block 4, Whitefield',
-            expiryAt: new Date(Date.now() + 7200000).toISOString(),
-            foodHandlingNotes: 'Keep chilled below 5°C. Clean containers only.',
-            description: 'Vegetable club sandwiches, falafel hummus wraps, and grilled paneer rolls.',
-            isUrgent: true,
-            createdAt: new Date(Date.now() - 3600000).toISOString(),
-          });
-        })
-        .finally(() => setLoading(false));
-    }
-  }, [id]);
+  const { data: donation, loading } = useDemoData<any>(
+    () => demoDonationById(id || ''),
+    async () => {
+      if (!id) throw new Error('Donation not found.');
+      return await donationService.getOne(id);
+    },
+    [id],
+  );
 
   if (loading) {
     return <div className="p-12 text-center text-slate-400 text-xs">Loading donation details...</div>;

@@ -1,57 +1,38 @@
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
+import { useAuth } from '../../../app/auth-context';
 import { donationService } from '../../../services/donation.service';
+import { demoPendingDonations } from '../../../lib/demo-data';
+import { useDemoData } from '../../../hooks/useDemoData';
 import { StatusBadge } from '../../../components/ui/StatusBadge';
 import { Modal } from '../../../components/ui/Modal';
 import { ArrowLeft, CheckCircle2, XCircle, Clock, MapPin, Eye } from 'lucide-react';
 
 export default function NgoDonations() {
-  const [pending, setPending] = useState<any[]>([]);
   const [selectedDonation, setSelectedDonation] = useState<any>(null);
   const [rejectReason, setRejectReason] = useState('');
   const [isRejectModalOpen, setIsRejectModalOpen] = useState(false);
-  const [loading, setLoading] = useState(true);
 
-  useEffect(() => {
-    fetchPendingQueue();
-  }, []);
-
-  const fetchPendingQueue = async () => {
-    setLoading(true);
-    try {
-      const data = await donationService.pendingQueue();
-      setPending(data || []);
-    } catch {
-      // Demo mock fallback
-      setPending([
-        {
-          id: 'seed-donation-3',
-          foodName: 'Bakery Croissants & Pastries',
-          category: 'BAKERY',
-          quantity: 35,
-          unit: 'MEALS',
-          numberOfServings: 35,
-          pickupAddress: 'Indiranagar 100ft Road, Bangalore',
-          expiryAt: new Date(Date.now() + 14400000).toISOString(),
-          foodHandlingNotes: 'Store dry in clean covered bins. Keep away from moisture.',
-          description: 'Butter croissants, chocolate danishes, and whole wheat baguettes.',
-          status: 'PENDING_VERIFICATION',
-        }
-      ]);
-    } finally {
-      setLoading(false);
-    }
-  };
+  const { data, loading, setData, reload } = useDemoData<any[]>(
+    demoPendingDonations,
+    async () => (await donationService.pendingQueue()) || [],
+  );
+  const pending = data || [];
 
   const handleVerify = async (id: string, accept: boolean, reason?: string) => {
-    try {
-      await donationService.verify(id, accept, reason);
-      setPending((prev) => prev.filter((d) => d.id !== id));
-      setIsRejectModalOpen(false);
-      setSelectedDonation(null);
-    } catch (err: any) {
-      alert(err?.response?.data?.message || 'Verification update failed');
+    // In demo mode there is no backend to mutate, so the row is simply removed
+    // from the in-memory queue to demonstrate the flow.
+    if (!demoMode) {
+      try {
+        await donationService.verify(id, accept, reason);
+      } catch (err: any) {
+        alert(err?.response?.data?.message || 'Verification update failed');
+        return;
+      }
     }
+    setData((prev: any[] | null) => (prev || []).filter((d) => d.id !== id));
+    setIsRejectModalOpen(false);
+    setSelectedDonation(null);
   };
 
   return (
@@ -73,7 +54,7 @@ export default function NgoDonations() {
           <span className="text-xs font-bold uppercase tracking-wider text-slate-600">
             Pending Submissions ({pending.length})
           </span>
-          <button onClick={fetchPendingQueue} className="text-xs text-emerald-600 font-semibold hover:underline">
+          <button onClick={reload} className="text-xs text-emerald-600 font-semibold hover:underline">
             Refresh Queue
           </button>
         </div>

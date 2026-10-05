@@ -1,9 +1,49 @@
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../../database/prisma.service';
+
+// Fields an organisation user may update on their own profile. Everything else
+// (verificationStatus, ngoId, userId, id, createdAt) is privileged — previously
+// updateProfile() passed the raw body to Prisma, allowing self-approval.
+const ORG_SELF_UPDATE_FIELDS = [
+  'name',
+  'orgType',
+  'contactPerson',
+  'phone',
+  'address',
+  'licenseInfo',
+  'capacity',
+] as const;
 
 @Injectable()
 export class OrganisationsService {
   constructor(private prisma: PrismaService) {}
+
+  private isStaff(role?: string) {
+    return role === 'CENTRAL_NGO' || role === 'PLATFORM_ADMIN';
+  }
+
+  /**
+   * Ownership guard: NGO/admin staff may manage any organisation; anyone else
+   * may only manage the organisation that belongs to their own user account.
+   */
+  async assertCallerMayManageOrg(organisationId: string, caller?: {
+    id?: string;
+    userId?: string;
+    role?: string;
+  }) {
+    if (caller && this.isStaff(caller.role)) return;
+
+    const org = await this.prisma.registeredOrganisation.findUnique({
+      where: { id: organisationId },
+      select: { userId: true },
+    });
+    if (!org) throw new NotFoundException('Organisation not found');
+
+    const callerId = caller?.userId || caller?.id;
+    if (!caller || org.userId !== callerId) {
+      throw new ForbiddenException('You do not manage this organisation');
+    }
+  }
 
   async getProfile(userIdOrOrgId: string) {
     const org = await this.prisma.registeredOrganisation.findFirst({
@@ -34,10 +74,19 @@ export class OrganisationsService {
     return org;
   }
 
-  async updateProfile(id: string, data: any) {
+  async updateProfile(id: string, data: any, caller?: { id?: string; userId?: string; role?: string }) {
+    await this.assertCallerMayManageOrg(id, caller);
+
+    // Whitelist updatable fields so an org user cannot self-approve by sending
+    // verificationStatus (or otherwise tamper with ngoId/userId/id).
+    const safe: any = {};
+    for (const field of ORG_SELF_UPDATE_FIELDS) {
+      if (data?.[field] !== undefined) safe[field] = data[field];
+    }
+
     return this.prisma.registeredOrganisation.update({
       where: { id },
-      data,
+      data: safe,
     });
   }
 
@@ -91,7 +140,9 @@ export class OrganisationsService {
     });
   }
 
-  async createBeneficiaryGroup(organisationId: string, data: { name: string; numberOfPeople: number; location: string; dietaryRequirements?: string; notes?: string }) {
+  async createBeneficiaryGroup(organisationId: string, data: { name: string; numberOfPeople: number; location: string; dietaryRequirements?: string; notes?: string }, caller?: { id?: string; userId?: string; role?: string }) {
+    await this.assertCallerMayManageOrg(organisationId, caller);
+
     return this.prisma.beneficiaryGroup.create({
       data: {
         organisationId,
@@ -112,7 +163,9 @@ export class OrganisationsService {
     });
   }
 
-  async addRequirement(organisationId: string, data: { foodType?: string; category?: string; quantity: number; unit?: string; numberOfBeneficiaries?: number; requiredBy?: string; priority?: string; specialNotes?: string }) {
+  async addRequirement(organisationId: string, data: { foodType?: string; category?: string; quantity: number; unit?: string; numberOfBeneficiaries?: number; requiredBy?: string; priority?: string; specialNotes?: string }, caller?: { id?: string; userId?: string; role?: string }) {
+    await this.assertCallerMayManageOrg(organisationId, caller);
+
     const org = await this.prisma.registeredOrganisation.findUnique({ where: { id: organisationId } });
     if (!org) throw new NotFoundException('Organisation not found');
 
@@ -148,7 +201,32 @@ export class OrganisationsService {
   }
 
   // --- Delivery Receipt Confirmation ---
-  async confirmDeliveryReceipt(deliveryId: string, organisationId: string, data: { quantityReceived: number; receiptNotes?: string }) {
+  async confirmDeliveryReceipt(
+    deliveryId: string,
+    data: { quantityReceived: number; receiptNotes?: string; organisationId?: string },
+    caller?: { id?: string; userId?: string; role?: string },
+  ) {
+    const existing = await this.prisma.delivery.findUnique({
+      where: { id: deliveryId },
+      select: { id: true, organisationId: true },
+    });
+    if (!existing) throw new NotFoundException('Delivery not found');
+
+    // Ownership: only the receiving organisation (or NGO/admin staff) may confirm
+    // receipt. The organisation is derived from the authenticated caller — the
+    // body organisationId is never trusted.
+    if (!this.isStaff(caller?.role)) {
+      const callerId = caller?.userId || caller?.id;
+      if (!callerId) throw new ForbiddenException('Authentication required');
+      const callerOrg = await this.prisma.registeredOrganisation.findFirst({
+        where: { userId: callerId },
+        select: { id: true },
+      });
+      if (!callerOrg || callerOrg.id !== existing.organisationId) {
+        throw new ForbiddenException('This delivery is not addressed to your organisation');
+      }
+    }
+
     return this.prisma.$transaction(async (tx) => {
       const delivery = await tx.delivery.findUnique({
         where: { id: deliveryId },
@@ -201,7 +279,9 @@ export class OrganisationsService {
   }
 
   // --- Record Distribution to Beneficiaries ---
-  async recordDistribution(organisationId: string, data: { deliveryId?: string; beneficiaryGroupId?: string; quantityReceived: number; quantityDistributed: number; quantityRemaining?: number; quantityDamaged?: number; numberOfBeneficiaries: number; distributionNotes?: string }) {
+  async recordDistribution(organisationId: string, data: { deliveryId?: string; beneficiaryGroupId?: string; quantityReceived: number; quantityDistributed: number; quantityRemaining?: number; quantityDamaged?: number; numberOfBeneficiaries: number; distributionNotes?: string }, caller?: { id?: string; userId?: string; role?: string }) {
+    await this.assertCallerMayManageOrg(organisationId, caller);
+
     if (data.quantityDistributed > data.quantityReceived) {
       throw new BadRequestException('Distributed quantity cannot exceed received quantity');
     }

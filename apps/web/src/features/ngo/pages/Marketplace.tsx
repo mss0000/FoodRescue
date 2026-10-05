@@ -1,13 +1,15 @@
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
+import { useAuth } from '../../../app/auth-context';
 import { apiClient } from '../../../services/api-client';
+import { demoInventory, demoPublicListings } from '../../../lib/demo-data';
+import { useDemoData } from '../../../hooks/useDemoData';
 import { StatusBadge } from '../../../components/ui/StatusBadge';
 import { Modal } from '../../../components/ui/Modal';
 import { ArrowLeft, ShoppingBag, PlusCircle, CheckCircle2, AlertTriangle, Clock } from 'lucide-react';
 
 export default function NgoMarketplace() {
-  const [listings, setListings] = useState<any[]>([]);
-  const [inventory, setInventory] = useState<any[]>([]);
+  const { demoMode } = useAuth();
   const [isPublishModalOpen, setIsPublishModalOpen] = useState(false);
   const [form, setForm] = useState({
     inventoryItemId: '',
@@ -24,62 +26,56 @@ export default function NgoMarketplace() {
   });
   const [submitting, setSubmitting] = useState(false);
 
-  useEffect(() => {
-    fetchMarketplaceData();
-  }, []);
-
-  const fetchMarketplaceData = async () => {
-    try {
+  const { data } = useDemoData<{ listings: any[]; inventory: any[] }>(
+    () => ({
+      listings: demoPublicListings(),
+      inventory: demoInventory().filter((i: any) => i.remainingQuantity > 0),
+    }),
+    async () => {
       const [listRes, invRes] = await Promise.all([
         apiClient.get('/public-listings'),
         apiClient.get('/inventory'),
       ]);
-      setListings(listRes.data || []);
-      const avail = (invRes.data || []).filter((i: any) => i.remainingQuantity > 0);
-      setInventory(avail);
-      if (avail.length > 0 && !form.inventoryItemId) {
-        setForm((prev) => ({
-          ...prev,
-          inventoryItemId: avail[0].id,
-          title: `Surplus ${avail[0].donation?.foodName}`,
-          quantity: String(avail[0].remainingQuantity),
-        }));
-      }
-    } catch {
-      // Mock fallback
-      setListings([
-        {
-          id: 'seed-listing-1',
-          title: 'Prepared Vegetarian Meals (Rice & Curry)',
-          mode: 'FREE',
-          pricePerUnit: 0,
-          quantityAvailable: 15,
-          totalQuantity: 20,
-          unit: 'MEALS',
-          status: 'ACTIVE',
-          availableUntil: new Date(Date.now() + 7200000).toISOString(),
-          pickupAddress: 'Hope Central NGO Hub',
-        }
-      ]);
+      return {
+        listings: listRes.data || [],
+        inventory: (invRes.data || []).filter((i: any) => i.remainingQuantity > 0),
+      };
+    },
+  );
+  const listings = data?.listings ?? [];
+  const inventory = data?.inventory ?? [];
+
+  // Preselect the first available batch so the publish form is usable straight away.
+  React.useEffect(() => {
+    if (inventory.length > 0 && !form.inventoryItemId) {
+      setForm((prev) => ({
+        ...prev,
+        inventoryItemId: inventory[0].id,
+        title: `Surplus ${inventory[0].donation?.foodName}`,
+        quantity: String(inventory[0].remainingQuantity),
+      }));
     }
-  };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [inventory]);
 
   const handlePublish = async (e: React.FormEvent) => {
     e.preventDefault();
     setSubmitting(true);
-    try {
-      await apiClient.post('/public-listings', {
-        ...form,
-        quantity: Number(form.quantity),
-        pricePerUnit: form.mode === 'LOW_COST' ? Number(form.pricePerUnit) : 0,
-      });
-      setIsPublishModalOpen(false);
-      fetchMarketplaceData();
-    } catch (err: any) {
-      alert(err?.response?.data?.message || 'Failed to publish surplus');
-    } finally {
-      setSubmitting(false);
+    if (!demoMode) {
+      try {
+        await apiClient.post('/public-listings', {
+          ...form,
+          quantity: Number(form.quantity),
+          pricePerUnit: form.mode === 'LOW_COST' ? Number(form.pricePerUnit) : 0,
+        });
+      } catch (err: any) {
+        alert(err?.response?.data?.message || 'Failed to publish surplus');
+        setSubmitting(false);
+        return;
+      }
     }
+    setIsPublishModalOpen(false);
+    setSubmitting(false);
   };
 
   return (

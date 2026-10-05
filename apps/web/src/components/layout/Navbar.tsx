@@ -1,6 +1,8 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { Link, useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../../app/auth-context';
+import { DEMO_ROLE_HOME, DEMO_SWITCHER_ROLES, demoNotifications } from '../../lib/demo-data';
+import { apiClient } from '../../services/api-client';
 import {
   HeartHandshake,
   Bell,
@@ -13,10 +15,9 @@ import {
   UserPlus,
   User,
 } from 'lucide-react';
-import axios from 'axios';
 
 export const Navbar: React.FC = () => {
-  const { user, logout, quickLogin, demoMode, setDemoMode } = useAuth();
+  const { user, logout, quickLogin, demoMode, demoModeAvailable, setDemoMode } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
 
@@ -24,12 +25,15 @@ export const Navbar: React.FC = () => {
   const [showNotifications, setShowNotifications] = useState(false);
   const [showUserMenu, setShowUserMenu] = useState(false);
   const [unreadCount, setUnreadCount] = useState(0);
+  const [demoError, setDemoError] = useState<string | null>(null);
   const notifRef = useRef<HTMLDivElement>(null);
   const userMenuRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     fetchNotifications();
-  }, [user]);
+    // demoMode is a dependency: toggling demo on/off changes which notification
+    // source is authoritative, so the bell must be recomputed.
+  }, [user, demoMode]);
 
   // Close dropdowns on outside click
   useEffect(() => {
@@ -51,101 +55,53 @@ export const Navbar: React.FC = () => {
       setUnreadCount(0);
       return;
     }
+
+    // Demo mode short-circuits to the fabricated feed and never hits the API, so
+    // the bell is populated for every demo persona.
+    if (demoMode) {
+      const demoNotifs = demoNotifications(user.role);
+      setNotifications(demoNotifs);
+      setUnreadCount(demoNotifs.filter((n: any) => !n.isRead).length);
+      return;
+    }
+
     try {
-      // Fetch user-specific notifications
-      const res = await axios.get('http://localhost:3000/api/notifications/mine');
+      const res = await apiClient.get('/notifications/mine');
       setNotifications(res.data || []);
       setUnreadCount((res.data || []).filter((n: any) => !n.isRead).length);
     } catch {
-      // Fallback per-role mock notifications
-      const roleNotifs: Record<string, any[]> = {
-        DONOR: [
-          {
-            id: 'n-d-1',
-            title: 'Donation Accepted',
-            message: 'Your donation "Biryani & Dal" was verified and accepted into NGO inventory.',
-            isRead: false,
-            createdAt: new Date().toISOString(),
-          },
-        ],
-        CENTRAL_NGO: [
-          {
-            id: 'n-ngo-1',
-            title: 'Urgent Rescue Alert',
-            message: 'Sandwiches & Wraps (40 meals) expire in < 3 hrs. Allocate immediately!',
-            isRead: false,
-            createdAt: new Date().toISOString(),
-          },
-          {
-            id: 'n-ngo-2',
-            title: 'New Donation Submitted',
-            message: 'Artisan Bakery submitted 35 meals for verification.',
-            isRead: true,
-            createdAt: new Date(Date.now() - 3600000).toISOString(),
-          },
-        ],
-        REGISTERED_ORGANISATION: [
-          {
-            id: 'n-org-1',
-            title: 'Delivery En Route',
-            message: 'Your food allocation (45 meals) is now in transit with volunteer Alex Rivera.',
-            isRead: false,
-            createdAt: new Date().toISOString(),
-          },
-        ],
-        VOLUNTEER: [
-          {
-            id: 'n-vol-1',
-            title: 'New Delivery Task',
-            message: 'Rescue delivery to Sunshine Children\'s Home assigned. Pickup at Tech Park Cafe.',
-            isRead: false,
-            createdAt: new Date().toISOString(),
-          },
-        ],
-        PUBLIC_USER: [
-          {
-            id: 'n-pub-1',
-            title: 'Claim Confirmed',
-            message: 'Your reservation for 2 free meals is confirmed. Code: CLAIM-2X9K.',
-            isRead: false,
-            createdAt: new Date().toISOString(),
-          },
-        ],
-        PLATFORM_ADMIN: [
-          {
-            id: 'n-adm-1',
-            title: 'New Organisation Registration',
-            message: 'Elderly Care Trust submitted a verification request and awaits review.',
-            isRead: false,
-            createdAt: new Date().toISOString(),
-          },
-        ],
-      };
-      const userNotifs = roleNotifs[user?.role] || [];
-      setNotifications(userNotifs);
-      setUnreadCount(userNotifs.filter((n) => !n.isRead).length);
+      // Non-demo session: a failed request means an empty bell. Fabricated
+      // notifications must never be shown to someone browsing real data.
+      setNotifications([]);
+      setUnreadCount(0);
     }
   };
 
   const markAllRead = async () => {
-    try {
-      await axios.post('http://localhost:3000/api/notifications/read-all');
-    } catch {}
+    if (!demoMode) {
+      try {
+        await apiClient.post('/notifications/read-all');
+      } catch {
+        // Best effort — the local read-state update below still applies.
+      }
+    }
     setNotifications((prev) => prev.map((n) => ({ ...n, isRead: true })));
     setUnreadCount(0);
   };
 
   const handleQuickSwitch = async (role: string) => {
-    await quickLogin(role);
-    const roleRoutes: Record<string, string> = {
-      DONOR: '/donor',
-      CENTRAL_NGO: '/ngo',
-      REGISTERED_ORGANISATION: '/organisation',
-      VOLUNTEER: '/volunteer',
-      PUBLIC_USER: '/marketplace',
-      PLATFORM_ADMIN: '/admin',
-    };
-    navigate(roleRoutes[role] || '/');
+    setDemoError(null);
+    try {
+      // quickLogin re-enables demo mode internally, so switching personas always
+      // lands on the fabricated dataset.
+      await quickLogin(role);
+    } catch (err: any) {
+      // Keep the current session and explain why the switch failed instead of doing
+      // nothing (or faking a session with a bogus token).
+      setDemoError(err?.message || 'Demo sign-in failed.');
+      return;
+    }
+    navigate(DEMO_ROLE_HOME[role] || '/');
   };
 
   const roleLabel = (role: string) =>
@@ -166,7 +122,7 @@ export const Navbar: React.FC = () => {
   return (
     <header className="sticky top-0 z-50 bg-white border-b border-slate-200 shadow-sm">
       {/* ── Demo Mode Switcher Bar ── */}
-      {demoMode && (
+      {demoMode && demoModeAvailable && (
         <div className="bg-slate-900 text-white px-4 py-1.5 text-xs flex flex-wrap items-center justify-between gap-2 border-b border-slate-800">
           <div className="flex items-center gap-2">
             <Sparkles className="w-3.5 h-3.5 text-amber-400 animate-pulse" />
@@ -174,19 +130,12 @@ export const Navbar: React.FC = () => {
               Demo Mode
             </span>
             <span className="text-slate-400 hidden sm:inline">
-              — Switch stakeholder instantly:
+              — Sample data, switch stakeholder instantly:
             </span>
           </div>
 
           <div className="flex items-center flex-wrap gap-1.5">
-            {[
-              { role: 'DONOR', label: '👨‍🍳 Donor', active: 'bg-brand-500' },
-              { role: 'CENTRAL_NGO', label: '🏢 NGO Hub', active: 'bg-brand-500' },
-              { role: 'REGISTERED_ORGANISATION', label: '🏠 Org', active: 'bg-brand-500' },
-              { role: 'VOLUNTEER', label: '🚚 Volunteer', active: 'bg-brand-500' },
-              { role: 'PUBLIC_USER', label: '🛍️ Public', active: 'bg-brand-500' },
-              { role: 'PLATFORM_ADMIN', label: '🛡️ Admin', active: 'bg-purple-600' },
-            ].map(({ role, label, active }) => (
+            {DEMO_SWITCHER_ROLES.map(({ role, label, active }) => (
               <button
                 key={role}
                 onClick={() => handleQuickSwitch(role)}
@@ -200,15 +149,24 @@ export const Navbar: React.FC = () => {
               </button>
             ))}
 
-            {/* Exit Demo Mode button */}
+            {/* Exit Demo Mode button — switches to live database data. */}
             <button
               onClick={() => setDemoMode(false)}
-              title="Exit Demo Mode"
+              title="Exit Demo Mode — show real database data"
               className="ml-2 flex items-center gap-1 px-2.5 py-0.5 rounded bg-rose-700 hover:bg-rose-600 text-white text-xs font-semibold transition"
             >
               <ToggleRight className="w-3.5 h-3.5" />
               Exit Demo
             </button>
+
+            {demoError && (
+              <span
+                title={demoError}
+                className="ml-2 max-w-xs truncate px-2 py-0.5 rounded bg-rose-600 text-white text-xs font-semibold"
+              >
+                {demoError}
+              </span>
+            )}
           </div>
         </div>
       )}
@@ -350,7 +308,7 @@ export const Navbar: React.FC = () => {
                         )}
                       </button>
                       <p className="text-[10px] text-slate-400 mt-1">
-                        {demoMode ? 'Role switcher bar visible' : 'Hidden — production mode'}
+                        {demoMode ? 'Showing made-up sample data' : 'Showing live database data'}
                       </p>
                     </div>
 
@@ -367,19 +325,21 @@ export const Navbar: React.FC = () => {
             ) : (
               <div className="flex items-center gap-2">
                 {/* Show Demo Mode toggle even when logged out */}
-                <button
-                  onClick={() => setDemoMode(!demoMode)}
-                  title={demoMode ? 'Exit Demo Mode' : 'Enter Demo Mode'}
-                  className="hidden sm:flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold border transition text-slate-600 border-slate-200 hover:border-brand-400 hover:text-brand-700"
-                >
-                  <Sparkles className="w-3.5 h-3.5 text-amber-500" />
-                  {demoMode ? 'Exit Demo' : 'Demo Mode'}
-                  {demoMode ? (
-                    <ToggleRight className="w-4 h-4 text-brand-600" />
-                  ) : (
-                    <ToggleLeft className="w-4 h-4 text-slate-400" />
-                  )}
-                </button>
+                {demoModeAvailable && (
+                  <button
+                    onClick={() => setDemoMode(!demoMode)}
+                    title={demoMode ? 'Exit Demo Mode' : 'Enter Demo Mode'}
+                    className="hidden sm:flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold border transition text-slate-600 border-slate-200 hover:border-brand-400 hover:text-brand-700"
+                  >
+                    <Sparkles className="w-3.5 h-3.5 text-amber-500" />
+                    {demoMode ? 'Exit Demo' : 'Demo Mode'}
+                    {demoMode ? (
+                      <ToggleRight className="w-4 h-4 text-brand-600" />
+                    ) : (
+                      <ToggleLeft className="w-4 h-4 text-slate-400" />
+                    )}
+                  </button>
+                )}
                 <Link
                   to="/login"
                   className="flex items-center gap-1.5 px-3.5 py-1.5 text-sm font-semibold text-slate-700 hover:text-slate-900 hover:bg-slate-100 rounded-lg transition"

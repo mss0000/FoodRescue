@@ -9,7 +9,11 @@ export class PickupService {
     return this.deliveryService.assignVolunteer(deliveryId, volunteerId);
   }
 
-  updateStatus(deliveryId: string, status: string, notes?: string) {
-    return this.deliveryService.updateStatus(deliveryId, status, notes);
+  updateStatus(deliveryId: string, status: string, notes?: string, caller?: {
+    id?: string;
+    userId?: string;
+    role?: string;
+  }) {
+    return this.deliveryService.updateStatus(deliveryId, status, notes, caller);
   }
 }

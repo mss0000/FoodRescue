@@ -1,4 +1,4 @@
-import { BadRequestException } from '@nestjs/common';
+import { BadRequestException, ForbiddenException } from '@nestjs/common';
 import { DonationsService } from '../../src/modules/donations/donations.service';
 
 function makeService(donation?: any) {
@@ -36,19 +36,83 @@ describe('DonationsService.update', () => {
   it('rejects edits after the donation left CREATED/PENDING_VERIFICATION', async () => {
     const { service, donationsRepo } = makeService({ id: 'd-1', status: 'ACCEPTED' });
 
-    await expect(service.update('d-1', { foodName: 'New name' } as any)).rejects.toBeInstanceOf(
-      BadRequestException,
-    );
+    await expect(
+      service.update('d-1', { foodName: 'New name' } as any, { role: 'CENTRAL_NGO' } as any),
+    ).rejects.toBeInstanceOf(BadRequestException);
     expect(donationsRepo.update).not.toHaveBeenCalled();
   });
 
   it('allows edits while still PENDING_VERIFICATION', async () => {
     const { service, donationsRepo } = makeService({ id: 'd-1', status: 'PENDING_VERIFICATION' });
 
-    const result = await service.update('d-1', { foodName: 'New name' } as any);
+    const result = await service.update(
+      'd-1',
+      { foodName: 'New name' } as any,
+      { role: 'CENTRAL_NGO' } as any,
+    );
 
     expect(donationsRepo.update).toHaveBeenCalledWith('d-1', { foodName: 'New name' });
     expect(result.status).toBe('UPDATED');
+  });
+
+  it('blocks a donor from editing another donor\'s donation (IDOR guard)', async () => {
+    const { service, donationsRepo, prisma } = makeService({
+      id: 'd-1',
+      status: 'PENDING_VERIFICATION',
+      donorId: 'donor-1',
+    });
+    prisma.donorProfile.findFirst.mockResolvedValue({ id: 'donor-2', userId: 'user-2' });
+
+    await expect(
+      service.update('d-1', { foodName: 'hijacked' } as any, { id: 'user-2', role: 'DONOR' } as any),
+    ).rejects.toBeInstanceOf(ForbiddenException);
+    expect(donationsRepo.update).not.toHaveBeenCalled();
+  });
+
+  it('lets a donor edit their OWN donation', async () => {
+    const { service, donationsRepo, prisma } = makeService({
+      id: 'd-1',
+      status: 'PENDING_VERIFICATION',
+      donorId: 'donor-1',
+    });
+    prisma.donorProfile.findFirst.mockResolvedValue({ id: 'donor-1', userId: 'user-1' });
+
+    const result = await service.update(
+      'd-1',
+      { foodName: 'New name' } as any,
+      { id: 'user-1', role: 'DONOR' } as any,
+    );
+
+    expect(donationsRepo.update).toHaveBeenCalled();
+    expect(result.status).toBe('UPDATED');
+  });
+});
+
+describe('DonationsService.getByIdForCaller', () => {
+  it('lets staff read any donation', async () => {
+    const { service } = makeService({ id: 'd-1', donorId: 'donor-1' });
+
+    await expect(
+      service.getByIdForCaller('d-1', { role: 'CENTRAL_NGO' } as any),
+    ).resolves.toMatchObject({ id: 'd-1' });
+  });
+
+  it('blocks a donor from reading another donor\'s donation (IDOR guard)', async () => {
+    const { service, prisma } = makeService({ id: 'd-1', donorId: 'donor-1' });
+    prisma.donorProfile.findFirst.mockResolvedValue({ id: 'donor-2', userId: 'user-2' });
+
+    await expect(
+      service.getByIdForCaller('d-1', { id: 'user-2', role: 'DONOR' } as any),
+    ).rejects.toBeInstanceOf(ForbiddenException);
+  });
+
+  it('lets a donor read their own donation', async () => {
+    const { service, prisma } = makeService({ id: 'd-1', donorId: 'donor-1' });
+    prisma.donorProfile.findFirst.mockResolvedValue({ id: 'donor-1', userId: 'user-1' });
+
+    await expect(
+      service.getByIdForCaller('d-1', { id: 'user-1', role: 'DONOR' } as any),
+    ).resolves.toMatchObject({ id: 'd-1' });
   });
 });
 

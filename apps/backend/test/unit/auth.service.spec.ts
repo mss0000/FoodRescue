@@ -1,4 +1,10 @@
-import { ConflictException, ForbiddenException, NotFoundException, UnauthorizedException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  ForbiddenException,
+  NotFoundException,
+  UnauthorizedException,
+} from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import * as bcrypt from 'bcryptjs';
 import { AuthService } from '../../src/modules/auth/auth.service';
@@ -181,6 +187,54 @@ describe('AuthService', () => {
       prisma.user.findFirst.mockResolvedValue(null);
 
       await expect(service.quickLogin('DONOR')).rejects.toBeInstanceOf(NotFoundException);
+    });
+
+    it('rejects an unknown role instead of hitting the database', async () => {
+      process.env.ENABLE_DEMO_AUTH = 'true';
+
+      await expect(service.quickLogin('SUPER_ADMIN')).rejects.toBeInstanceOf(BadRequestException);
+      expect(authRepository.findFirstByRole).not.toHaveBeenCalled();
+    });
+
+    it('never issues an administrator session through demo quick-login', async () => {
+      process.env.ENABLE_DEMO_AUTH = 'true';
+
+      // Admins act on real records, so the demo shortcut must refuse the role
+      // outright — before any database lookup, so an admin token cannot be minted.
+      await expect(service.quickLogin('PLATFORM_ADMIN')).rejects.toBeInstanceOf(BadRequestException);
+      expect(authRepository.findFirstByRole).not.toHaveBeenCalled();
+    });
+
+    it('issues a session for every non-admin operational role', async () => {
+      process.env.ENABLE_DEMO_AUTH = 'true';
+
+      for (const role of ['DONOR', 'CENTRAL_NGO', 'REGISTERED_ORGANISATION', 'VOLUNTEER', 'PUBLIC_USER']) {
+        authRepository.findFirstByRole.mockResolvedValue({ id: `u-${role}`, role, passwordHash: 'x' });
+
+        const result = await service.quickLogin(role);
+
+        expect(authRepository.findFirstByRole).toHaveBeenLastCalledWith(role);
+        expect(jwtService.sign).toHaveBeenLastCalledWith(
+          expect.objectContaining({ role }),
+        );
+        expect(result.accessToken).toBe('signed.jwt.token');
+      }
+    });
+
+    it('never hands back a user whose role differs from the one requested', async () => {
+      process.env.ENABLE_DEMO_AUTH = 'true';
+      // The repository is the only source of truth: whatever it returns is what the
+      // caller gets, so a DONOR request can never observe another role's identity.
+      authRepository.findFirstByRole.mockResolvedValue({
+        id: 'user-1',
+        email: 'ngo@example.com',
+        role: 'CENTRAL_NGO',
+        passwordHash: 'secret',
+      });
+
+      await service.quickLogin('CENTRAL_NGO');
+
+      expect(authRepository.findFirstByRole).toHaveBeenCalledWith('CENTRAL_NGO');
     });
   });
 

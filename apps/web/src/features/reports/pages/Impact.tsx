@@ -1,76 +1,60 @@
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
+import { useAuth } from '../../../app/auth-context';
 import { apiClient } from '../../../services/api-client';
+import { demoImpactSummary, demoTraceability } from '../../../lib/demo-data';
+import { useDemoData } from '../../../hooks/useDemoData';
 import { StatCard } from '../../../components/ui/StatCard';
 import { TraceabilityTimeline } from '../../../components/ui/TraceabilityTimeline';
 import { StatusBadge } from '../../../components/ui/StatusBadge';
 import { QuantityBar } from '../../../components/ui/QuantityBar';
-import { 
-  BarChart3, 
-  Search, 
-  Leaf, 
-  Droplet, 
-  Users, 
-  Package, 
+import {
+  BarChart3,
+  Search,
+  Leaf,
+  Droplet,
+  Users,
+  Package,
   ArrowRight,
   ShieldCheck,
   CheckCircle2
 } from 'lucide-react';
 
 export default function ImpactPage() {
-  const [metrics, setMetrics] = useState<any>(null);
+  const { demoMode } = useAuth();
   const [searchId, setSearchId] = useState('');
   const [traceResult, setTraceResult] = useState<any>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  useEffect(() => {
-    fetchImpactMetrics();
-    // Default search with the seeded active donation
-    fetchTraceability('seed-donation-2');
-  }, []);
-
-  const fetchImpactMetrics = async () => {
-    try {
-      const res = await apiClient.get('/reports/impact');
-      setMetrics(res.data);
-    } catch {
-      // Fallback fallback if offline
-      setMetrics({
-        totalFoodDonated: 270,
-        totalFoodAccepted: 235,
-        totalFoodDistributed: 45,
-        totalFoodRemaining: 80,
-        totalFoodExpired: 0,
-        totalFoodDamaged: 0,
-        beneficiariesServed: 45,
-        publicFoodClaimed: 2,
-        distributionRate: 19.1,
-        utilizationRate: 20.0,
-        totalDonors: 2,
-        totalOrganisations: 2,
-        totalVolunteers: 2,
-        completedDeliveries: 1,
-        co2EmissionsSavedKg: 113,
-        waterSavedLiters: 6750,
-      });
-    }
-  };
+  const { data: metrics } = useDemoData<any>(
+    demoImpactSummary,
+    async () => (await apiClient.get('/reports/impact')).data,
+  );
 
   const fetchTraceability = async (donationId: string) => {
     if (!donationId.trim()) return;
     setLoading(true);
     setError(null);
     try {
-      const res = await apiClient.get(`/reports/traceability/${donationId.trim()}`);
-      setTraceResult(res.data);
-    } catch (err: any) {
+      const trace =
+        demoMode
+          ? demoTraceability(donationId.trim())
+          : (await apiClient.get(`/reports/traceability/${donationId.trim()}`)).data;
+      setTraceResult(trace);
+    } catch {
       setError('Donation ID not found or could not load audit history.');
       setTraceResult(null);
     } finally {
       setLoading(false);
     }
   };
+
+  // Show a representative chain on first load so the audit view is never blank.
+  React.useEffect(() => {
+    fetchTraceability('demo-donation-2');
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [demoMode]);
 
   return (
     <div className="space-y-12">
@@ -133,7 +117,7 @@ export default function ImpactPage() {
           >
             <input
               type="text"
-              placeholder="e.g. seed-donation-1 or seed-donation-2"
+              placeholder="e.g. demo-donation-2"
               value={searchId}
               onChange={(e) => setSearchId(e.target.value)}
               className="flex-1 px-4 py-2 border border-slate-300 rounded-xl text-sm focus:outline-hidden focus:ring-2 focus:ring-brand-500"

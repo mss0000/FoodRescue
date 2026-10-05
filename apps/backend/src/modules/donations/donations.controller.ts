@@ -26,7 +26,11 @@ export class DonationsController {
     return this.donationsService.listForDonor(user.id || user.userId);
   }
 
+  // Global donation feed is staff-only: an ordinary authenticated user must not
+  // be able to enumerate every donor's donation records.
   @Get()
+  @UseGuards(RolesGuard)
+  @Roles(UserRole.CENTRAL_NGO, UserRole.PLATFORM_ADMIN)
   listAll() {
     return this.donationsService.findAll();
   }
@@ -38,16 +42,19 @@ export class DonationsController {
     return this.donationsService.listPendingVerification();
   }
 
+  // Ownership enforced: a donor may only read their OWN donation.
+  @UseGuards(JwtAuthGuard)
   @Get(':id')
-  getOne(@Param('id') id: string) {
-    return this.donationsService.getById(id);
+  getOne(@Param('id') id: string, @CurrentUser() user: any) {
+    return this.donationsService.getByIdForCaller(id, user);
   }
 
+  // Ownership enforced: a donor may only edit their OWN donation.
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles(UserRole.DONOR)
   @Patch(':id')
-  update(@Param('id') id: string, @Body() dto: UpdateDonationDto) {
-    return this.donationsService.update(id, dto);
+  update(@Param('id') id: string, @Body() dto: UpdateDonationDto, @CurrentUser() user: any) {
+    return this.donationsService.update(id, dto, user);
   }
 
   @UseGuards(JwtAuthGuard, RolesGuard)

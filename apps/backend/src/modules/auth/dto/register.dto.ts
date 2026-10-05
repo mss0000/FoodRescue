@@ -11,6 +11,6 @@ export const PUBLIC_REGISTRATION_ROLES: UserRole[] = [
 export class RegisterDto {
   @IsString() @IsNotEmpty() name: string;
   @IsEmail() email: string;
-  @IsString() @MinLength(12) password: string;
+  @IsString() @MinLength(8) password: string;
   @IsIn(PUBLIC_REGISTRATION_ROLES) role: UserRole;
 }

@@ -27,8 +27,8 @@ export class NotificationsController {
 
   @UseGuards(JwtAuthGuard)
   @Patch(':id/read')
-  markRead(@Param('id') id: string) {
-    return this.notificationsService.markRead(id);
+  markRead(@Param('id') id: string, @CurrentUser() user: any) {
+    return this.notificationsService.markRead(id, user?.id || user?.userId);
   }
 
   @UseGuards(JwtAuthGuard)
