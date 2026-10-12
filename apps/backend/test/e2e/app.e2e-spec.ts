@@ -20,7 +20,6 @@ const TEST_DB_URL = `file:${TEST_DB_FILE.replace(/\\/g, '/')}`;
 process.env.DATABASE_URL = TEST_DB_URL;
 process.env.JWT_SECRET = 'e2e-test-secret-long-enough-for-env-validation-32';
 process.env.JWT_EXPIRES_IN = '1h';
-process.env.ENABLE_DEMO_AUTH = 'false';
 
 let app: INestApplication;
 let baseUrl: string;
@@ -200,10 +199,5 @@ describe('SharePlate e2e — auth → donation → impact chain', () => {
     expect(typeof res.body.waterSavedLiters).toBe('number');
   });
 
-  it('keeps demo quick-login disabled', async () => {
-    const res = await http('POST', '/api/auth/quick-login', { body: { role: 'DONOR' } });
-
-    expect(res.status).toBe(403);
-  });
 });
 

@@ -1,8 +1,7 @@
 import React from 'react';
 import { useParams, Link } from 'react-router-dom';
 import { donationService } from '../../../services/donation.service';
-import { demoDonationById } from '../../../lib/demo-data';
-import { useDemoData } from '../../../hooks/useDemoData';
+import { useApiData } from '../../../hooks/useApiData';
 import { StatusBadge } from '../../../components/ui/StatusBadge';
 import { TraceabilityTimeline } from '../../../components/ui/TraceabilityTimeline';
 import {
@@ -18,8 +17,7 @@ import {
 
 export default function DonationDetails() {
   const { id } = useParams<{ id: string }>();
-  const { data: donation, loading } = useDemoData<any>(
-    () => demoDonationById(id || ''),
+  const { data: donation, loading } = useApiData<any>(
     async () => {
       if (!id) throw new Error('Donation not found.');
       return await donationService.getOne(id);

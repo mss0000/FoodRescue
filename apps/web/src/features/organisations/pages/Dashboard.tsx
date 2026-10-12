@@ -1,9 +1,7 @@
 import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { useAuth } from '../../../app/auth-context';
 import { apiClient } from '../../../services/api-client';
-import { demoOrgProfile } from '../../../lib/demo-data';
-import { useDemoData } from '../../../hooks/useDemoData';
+import { useApiData } from '../../../hooks/useApiData';
 import { StatCard } from '../../../components/ui/StatCard';
 import { StatusBadge } from '../../../components/ui/StatusBadge';
 import { Modal } from '../../../components/ui/Modal';
@@ -20,7 +18,6 @@ import {
 } from 'lucide-react';
 
 export default function OrgDashboard() {
-  const { demoMode } = useAuth();
   const [isConfirmModalOpen, setIsConfirmModalOpen] = useState(false);
   const [isDistributeModalOpen, setIsDistributeModalOpen] = useState(false);
   const [selectedDelivery, setSelectedDelivery] = useState<any>(null);
@@ -33,8 +30,7 @@ export default function OrgDashboard() {
     distributionNotes: '',
   });
 
-  const { data, loading, error: loadError } = useDemoData<any>(
-    demoOrgProfile,
+  const { data, loading, error: loadError } = useApiData<any>(
     async () => (await apiClient.get('/organisations/profile')).data,
   );
   const profile = data ?? null;
@@ -45,16 +41,14 @@ export default function OrgDashboard() {
   const handleConfirmReceipt = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedDelivery) return;
-    if (!demoMode) {
-      try {
-        await apiClient.post(`/organisations/deliveries/${selectedDelivery.id}/confirm-receipt`, {
-          quantityReceived: Number(receiptForm.quantityReceived),
-          receiptNotes: receiptForm.receiptNotes,
-        });
-      } catch (err: any) {
-        alert(err?.response?.data?.message || 'Receipt confirmation failed');
-        return;
-      }
+    try {
+      await apiClient.post(`/organisations/deliveries/${selectedDelivery.id}/confirm-receipt`, {
+        quantityReceived: Number(receiptForm.quantityReceived),
+        receiptNotes: receiptForm.receiptNotes,
+      });
+    } catch (err: any) {
+      alert(err?.response?.data?.message || 'Receipt confirmation failed');
+      return;
     }
     setIsConfirmModalOpen(false);
   };
@@ -62,21 +56,19 @@ export default function OrgDashboard() {
   const handleRecordDistribution = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!profile?.id) return;
-    if (!demoMode) {
-      try {
-        await apiClient.post(`/organisations/${profile.id}/distributions`, {
-          deliveryId: selectedDelivery?.id,
-          beneficiaryGroupId: distributeForm.beneficiaryGroupId || undefined,
-          quantityReceived: Number(receiptForm.quantityReceived || selectedDelivery?.quantityDispatched || 0),
-          quantityDistributed: Number(distributeForm.quantityDistributed),
-          quantityDamaged: Number(distributeForm.quantityDamaged || 0),
-          numberOfBeneficiaries: Number(distributeForm.numberOfBeneficiaries),
-          distributionNotes: distributeForm.distributionNotes,
-        });
-      } catch (err: any) {
-        alert(err?.response?.data?.message || 'Failed to record distribution');
-        return;
-      }
+    try {
+      await apiClient.post(`/organisations/${profile.id}/distributions`, {
+        deliveryId: selectedDelivery?.id,
+        beneficiaryGroupId: distributeForm.beneficiaryGroupId || undefined,
+        quantityReceived: Number(receiptForm.quantityReceived || selectedDelivery?.quantityDispatched || 0),
+        quantityDistributed: Number(distributeForm.quantityDistributed),
+        quantityDamaged: Number(distributeForm.quantityDamaged || 0),
+        numberOfBeneficiaries: Number(distributeForm.numberOfBeneficiaries),
+        distributionNotes: distributeForm.distributionNotes,
+      });
+    } catch (err: any) {
+      alert(err?.response?.data?.message || 'Failed to record distribution');
+      return;
     }
     setIsDistributeModalOpen(false);
   };
@@ -97,7 +89,7 @@ export default function OrgDashboard() {
             <StatusBadge status={profile?.verificationStatus || 'APPROVED'} size="sm" />
           </div>
           <h1 className="text-2xl sm:text-3xl font-bold text-slate-900 mt-1">
-            {profile?.name || "Sunshine Children's Home"}
+            {profile?.name || 'Recipient Organisation'}
           </h1>
           <p className="text-sm text-slate-500">
             {profile?.address || 'Bangalore'} • Managing food requests, deliveries, and beneficiary meal distribution.

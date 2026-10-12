@@ -1,9 +1,7 @@
 import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { useAuth } from '../../../app/auth-context';
 import { apiClient } from '../../../services/api-client';
-import { demoClaims, demoPublicListings } from '../../../lib/demo-data';
-import { useDemoData } from '../../../hooks/useDemoData';
+import { useApiData } from '../../../hooks/useApiData';
 import { StatusBadge } from '../../../components/ui/StatusBadge';
 import { Modal } from '../../../components/ui/Modal';
 import {
@@ -19,7 +17,6 @@ import {
 } from 'lucide-react';
 
 export default function Browse() {
-  const { demoMode } = useAuth();
   const [filterMode, setFilterMode] = React.useState<string>('ALL');
   const [searchTerm, setSearchTerm] = React.useState('');
   const [selectedListing, setSelectedListing] = React.useState<any>(null);
@@ -29,8 +26,7 @@ export default function Browse() {
   const [submitting, setSubmitting] = React.useState(false);
   const [activeTab, setActiveTab] = React.useState<'BROWSE' | 'MY_CLAIMS'>('BROWSE');
 
-  const { data, loading, reload } = useDemoData<{ listings: any[]; claims: any[] }>(
-    () => ({ listings: demoPublicListings(), claims: demoClaims() }),
+  const { data, loading, reload } = useApiData<{ listings: any[]; claims: any[] }>(
     async () => {
       // Claims are only readable when signed in; anonymous browsing still works.
       let claims: any[] = [];
@@ -49,29 +45,19 @@ export default function Browse() {
     e.preventDefault();
     if (!selectedListing) return;
     setSubmitting(true);
-    if (!demoMode) {
-      try {
-        const res = await apiClient.post(`/public-listings/${selectedListing.id}/claim`, {
-          quantity: Number(claimQty),
-        });
-        setConfirmedClaim(res.data);
-        reload();
-        setSubmitting(false);
-        return;
-      } catch (err: any) {
-        alert(err?.response?.data?.message || 'Could not reserve this surplus.');
-        setSubmitting(false);
-        return;
-      }
+    try {
+      const res = await apiClient.post(`/public-listings/${selectedListing.id}/claim`, {
+        quantity: Number(claimQty),
+      });
+      setConfirmedClaim(res.data);
+      reload();
+      setSubmitting(false);
+      return;
+    } catch (err: any) {
+      alert(err?.response?.data?.message || 'Could not reserve this surplus.');
+      setSubmitting(false);
+      return;
     }
-    // Demo mode fabricates the confirmation so the pickup-code step can be shown.
-    setConfirmedClaim({
-      claimCode: `CLAIM-${Math.random().toString(36).slice(2, 6).toUpperCase()}`,
-      pickupAddress: selectedListing.pickupAddress,
-      availableUntil: selectedListing.availableUntil,
-    });
-    reload();
-    setSubmitting(false);
   };
 
   const filtered = listings.filter((l) => {

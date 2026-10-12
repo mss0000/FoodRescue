@@ -1,30 +1,22 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
-import { useAuth } from '../../../app/auth-context';
 import { apiClient } from '../../../services/api-client';
-import { demoOrganisations } from '../../../lib/demo-data';
-import { useDemoData } from '../../../hooks/useDemoData';
+import { useApiData } from '../../../hooks/useApiData';
 import { StatusBadge } from '../../../components/ui/StatusBadge';
 import { ArrowLeft, Building2, CheckCircle2, XCircle, Users, MapPin } from 'lucide-react';
 
 export default function NgoOrganisations() {
-  const { demoMode } = useAuth();
-  const { data, setData, reload } = useDemoData<any[]>(
-    demoOrganisations,
+  const { data, setData, reload } = useApiData<any[]>(
     async () => (await apiClient.get('/organisations')).data || [],
   );
   const organisations = data || [];
 
   const handleVerify = async (id: string, status: 'APPROVED' | 'REJECTED') => {
-    // Demo mode has no backend to write to, so the row is updated locally to
-    // demonstrate the approval flow.
-    if (!demoMode) {
-      try {
-        await apiClient.patch(`/organisations/${id}/verify`, { status });
-      } catch (err: any) {
-        alert(err?.response?.data?.message || 'Verification update failed');
-        return;
-      }
+    try {
+      await apiClient.patch(`/organisations/${id}/verify`, { status });
+    } catch (err: any) {
+      alert(err?.response?.data?.message || 'Verification update failed');
+      return;
     }
     setData((prev: any[] | null) =>
       (prev || []).map((o) => (o.id === id ? { ...o, verificationStatus: status } : o)),

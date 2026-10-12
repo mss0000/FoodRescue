@@ -1,9 +1,7 @@
 import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { useAuth } from '../../../app/auth-context';
 import { apiClient } from '../../../services/api-client';
-import { demoImpactSummary, demoTraceability } from '../../../lib/demo-data';
-import { useDemoData } from '../../../hooks/useDemoData';
+import { useApiData } from '../../../hooks/useApiData';
 import { StatCard } from '../../../components/ui/StatCard';
 import { TraceabilityTimeline } from '../../../components/ui/TraceabilityTimeline';
 import { StatusBadge } from '../../../components/ui/StatusBadge';
@@ -21,14 +19,12 @@ import {
 } from 'lucide-react';
 
 export default function ImpactPage() {
-  const { demoMode } = useAuth();
   const [searchId, setSearchId] = useState('');
   const [traceResult, setTraceResult] = useState<any>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const { data: metrics } = useDemoData<any>(
-    demoImpactSummary,
+  const { data: metrics } = useApiData<any>(
     async () => (await apiClient.get('/reports/impact')).data,
   );
 
@@ -37,10 +33,7 @@ export default function ImpactPage() {
     setLoading(true);
     setError(null);
     try {
-      const trace =
-        demoMode
-          ? demoTraceability(donationId.trim())
-          : (await apiClient.get(`/reports/traceability/${donationId.trim()}`)).data;
+      const trace = (await apiClient.get(`/reports/traceability/${donationId.trim()}`)).data;
       setTraceResult(trace);
     } catch {
       setError('Donation ID not found or could not load audit history.');
@@ -49,12 +42,6 @@ export default function ImpactPage() {
       setLoading(false);
     }
   };
-
-  // Show a representative chain on first load so the audit view is never blank.
-  React.useEffect(() => {
-    fetchTraceability('demo-donation-2');
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [demoMode]);
 
   return (
     <div className="space-y-12">
@@ -117,7 +104,7 @@ export default function ImpactPage() {
           >
             <input
               type="text"
-              placeholder="e.g. demo-donation-2"
+              placeholder="Enter a donation ID"
               value={searchId}
               onChange={(e) => setSearchId(e.target.value)}
               className="flex-1 px-4 py-2 border border-slate-300 rounded-xl text-sm focus:outline-hidden focus:ring-2 focus:ring-brand-500"
@@ -155,7 +142,7 @@ export default function ImpactPage() {
                 </div>
                 <p className="text-xs text-slate-500 mt-1">
                   ID: <code className="bg-slate-200/80 px-1.5 py-0.5 rounded-xs font-mono">{traceResult.donation.id}</code> • 
-                  Donated by <strong>{traceResult.donation.donor?.user?.name || 'Green Garden Bistro'}</strong>
+                  Donated by <strong>{traceResult.donation.donor?.user?.name || traceResult.donation.donor?.organisationName || 'Unknown donor'}</strong>
                 </p>
               </div>
 

@@ -13,8 +13,6 @@ class EnvVars {
   @IsString() @IsNotEmpty() @MinLength(32) JWT_SECRET: string;
   @IsString() @IsOptional() JWT_EXPIRES_IN?: string;
 
-  @IsOptional() @IsIn(['true', 'false']) ENABLE_DEMO_AUTH?: string;
-
   @IsOptional() @IsIn(['local', 's3']) UPLOADS_PROVIDER?: string;
 }
 

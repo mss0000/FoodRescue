@@ -1,7 +1,5 @@
 import {
-  BadRequestException,
   ConflictException,
-  ForbiddenException,
   Injectable,
   NotFoundException,
   UnauthorizedException,
@@ -12,20 +10,8 @@ import { AuthRepository } from './auth.repository';
 import { RegisterDto } from './dto/register.dto';
 import { LoginDto } from './dto/login.dto';
 import { PrismaService } from '../../database/prisma.service';
-import { UserRole } from '../../common/enums';
 
 const SALT_ROUNDS = 10;
-
-// Roles that can be impersonated through the demo quick-login endpoint.
-//
-// PLATFORM_ADMIN is deliberately EXCLUDED. Administrators act on real records
-// (suspending users, reading the audit ledger), so they are never impersonated
-// by a demonstration shortcut — they sign in through the dedicated administrator
-// panel with real credentials. This keeps demo mode from ever granting an
-// administrative session.
-const DEMO_ROLES = new Set<string>(
-  Object.values(UserRole).filter((role) => role !== UserRole.PLATFORM_ADMIN),
-);
 
 @Injectable()
 export class AuthService {
@@ -107,30 +93,6 @@ export class AuthService {
 
     const passwordOk = await bcrypt.compare(dto.password, user.passwordHash);
     if (!passwordOk) throw new UnauthorizedException('Invalid credentials');
-
-    return this.buildAuthResponse(user.id, user.role, user.email, user);
-  }
-
-  async quickLogin(role: string) {
-    if (process.env.ENABLE_DEMO_AUTH !== 'true') {
-      throw new ForbiddenException(
-        'Demo authentication is disabled. Set ENABLE_DEMO_AUTH="true" in apps/backend/.env (local development only).',
-      );
-    }
-
-    if (!DEMO_ROLES.has(role)) {
-      throw new BadRequestException(`Unknown role: ${role}`);
-    }
-
-    // Never fall back to an arbitrary user: doing so handed back a session for a
-    // DIFFERENT role than the one requested (privilege confusion). If the seeded
-    // account for this role does not exist, fail loudly.
-    const user = await this.authRepository.findFirstByRole(role);
-    if (!user) {
-      throw new NotFoundException(
-        `No demo account found for role ${role}. Run "npm --prefix apps/backend run seed" to create it.`,
-      );
-    }
 
     return this.buildAuthResponse(user.id, user.role, user.email, user);
   }

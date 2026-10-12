@@ -1,14 +1,11 @@
 import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { useAuth } from '../../../app/auth-context';
 import { apiClient } from '../../../services/api-client';
-import { demoOrgProfile, demoOrgRequests } from '../../../lib/demo-data';
-import { useDemoData } from '../../../hooks/useDemoData';
+import { useApiData } from '../../../hooks/useApiData';
 import { StatusBadge } from '../../../components/ui/StatusBadge';
 import { ArrowLeft, PlusCircle, CheckCircle2, AlertCircle } from 'lucide-react';
 
 export default function OrgRequests() {
-  const { demoMode } = useAuth();
   const [form, setForm] = useState({
     foodType: 'VEG',
     quantity: '50',
@@ -19,8 +16,7 @@ export default function OrgRequests() {
   const [submitting, setSubmitting] = useState(false);
   const [success, setSuccess] = useState(false);
 
-  const { data } = useDemoData<{ profile: any; requests: any[] }>(
-    () => ({ profile: demoOrgProfile(), requests: demoOrgRequests() }),
+  const { data } = useApiData<{ profile: any; requests: any[] }>(
     async () => {
       const res = await apiClient.get('/organisations/profile');
       const profile = res.data;
@@ -37,17 +33,15 @@ export default function OrgRequests() {
     e.preventDefault();
     if (!profile?.id) return;
     setSubmitting(true);
-    if (!demoMode) {
-      try {
-        await apiClient.post(`/organisations/${profile.id}/requirements`, {
-          ...form,
-          quantity: Number(form.quantity),
-        });
-      } catch (err: any) {
-        alert(err?.response?.data?.message || 'Failed to submit food request');
-        setSubmitting(false);
-        return;
-      }
+    try {
+      await apiClient.post(`/organisations/${profile.id}/requirements`, {
+        ...form,
+        quantity: Number(form.quantity),
+      });
+    } catch (err: any) {
+      alert(err?.response?.data?.message || 'Failed to submit food request');
+      setSubmitting(false);
+      return;
     }
     setSuccess(true);
     setSubmitting(false);

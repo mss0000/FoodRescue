@@ -3,7 +3,7 @@ import { useNavigate, Link } from 'react-router-dom';
 import { useAuth } from '../../../app/auth-context';
 import { ROLE_HOME } from '../../../lib/permissions';
 import { HeartHandshake, UserPlus } from 'lucide-react';
-import axios from 'axios';
+import { apiClient } from '../../../services/api-client';
 
 const ROLES = [
   { value: 'DONOR',                   label: ' Food Donor',                   hint: 'Restaurant, caterer, supermarket, or individual' },
@@ -32,7 +32,7 @@ export default function Register() {
     setError(null);
     setLoading(true);
     try {
-      const res = await axios.post('http://localhost:3000/api/auth/register', form);
+      const res = await apiClient.post('/auth/register', form);
       login(res.data.accessToken, res.data.user);
       navigate(ROLE_HOME[res.data.user.role] || '/');
     } catch (err: any) {

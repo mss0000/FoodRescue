@@ -1,14 +1,12 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
 import { apiClient } from '../../../services/api-client';
-import { demoVolunteerTasks } from '../../../lib/demo-data';
-import { useDemoData } from '../../../hooks/useDemoData';
+import { useApiData } from '../../../hooks/useApiData';
 import { StatusBadge } from '../../../components/ui/StatusBadge';
 import { ArrowLeft, Truck, CheckCircle2 } from 'lucide-react';
 
 export default function VolunteerTasks() {
-  const { data, loading, error: loadError } = useDemoData<any[]>(
-    demoVolunteerTasks,
+  const { data, loading, error: loadError } = useApiData<any[]>(
     async () => (await apiClient.get('/deliveries/available')).data || [],
   );
   const availableTasks = data || [];

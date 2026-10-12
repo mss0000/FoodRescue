@@ -1,9 +1,7 @@
 import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { useAuth } from '../../../app/auth-context';
 import { apiClient } from '../../../services/api-client';
-import { demoVolunteerProfile, demoVolunteerTasks } from '../../../lib/demo-data';
-import { useDemoData } from '../../../hooks/useDemoData';
+import { useApiData } from '../../../hooks/useApiData';
 import { StatCard } from '../../../components/ui/StatCard';
 import { StatusBadge } from '../../../components/ui/StatusBadge';
 import { Modal } from '../../../components/ui/Modal';
@@ -19,18 +17,16 @@ import {
 } from 'lucide-react';
 
 export default function VolunteerDashboard() {
-  const { demoMode } = useAuth();
   const [selectedTask, setSelectedTask] = useState<any>(null);
   const [isPodModalOpen, setIsPodModalOpen] = useState(false);
   const [podFileUrl, setPodFileUrl] = useState('');
   const [podNotes, setPodNotes] = useState('');
   const [signatureName, setSignatureName] = useState('');
 
-  const { data, loading, error: loadError, setData } = useDemoData<{
+  const { data, loading, error: loadError, setData } = useApiData<{
     profile: any;
     tasks: any[];
   }>(
-    () => ({ profile: demoVolunteerProfile(), tasks: demoVolunteerTasks() }),
     async () => {
       const [profRes, taskRes] = await Promise.all([
         apiClient.get('/volunteers/profile'),
@@ -50,25 +46,21 @@ export default function VolunteerDashboard() {
 
   const toggleAvailability = async () => {
     const next = !isAvailable;
-    if (!demoMode) {
-      try {
-        await apiClient.patch('/volunteers/availability', { isAvailable: next });
-      } catch (err: any) {
-        alert(err?.response?.data?.message || 'Failed to update availability');
-        return;
-      }
+    try {
+      await apiClient.patch('/volunteers/availability', { isAvailable: next });
+    } catch (err: any) {
+      alert(err?.response?.data?.message || 'Failed to update availability');
+      return;
     }
     setIsAvailable(next);
   };
 
   const handleUpdateStatus = async (deliveryId: string, status: string) => {
-    if (!demoMode) {
-      try {
-        await apiClient.patch(`/deliveries/${deliveryId}/status`, { status });
-      } catch (err: any) {
-        alert(err?.response?.data?.message || 'Status update failed');
-        return;
-      }
+    try {
+      await apiClient.patch(`/deliveries/${deliveryId}/status`, { status });
+    } catch (err: any) {
+      alert(err?.response?.data?.message || 'Status update failed');
+      return;
     }
     setData((prev: any) =>
       prev
@@ -83,17 +75,15 @@ export default function VolunteerDashboard() {
   const handleUploadPod = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedTask) return;
-    if (!demoMode) {
-      try {
-        await apiClient.post(`/deliveries/${selectedTask.id}/proof`, {
-          fileUrl: podFileUrl,
-          notes: podNotes,
-          signatureName,
-        });
-      } catch (err: any) {
-        alert(err?.response?.data?.message || 'Proof submission failed');
-        return;
-      }
+    try {
+      await apiClient.post(`/deliveries/${selectedTask.id}/proof`, {
+        fileUrl: podFileUrl,
+        notes: podNotes,
+        signatureName,
+      });
+    } catch (err: any) {
+      alert(err?.response?.data?.message || 'Proof submission failed');
+      return;
     }
     setIsPodModalOpen(false);
   };
@@ -114,7 +104,7 @@ export default function VolunteerDashboard() {
             <StatusBadge status={profile?.verificationStatus || 'VERIFIED'} size="sm" />
           </div>
           <h1 className="text-2xl sm:text-3xl font-bold text-slate-900 mt-1">
-            {profile?.user?.name || 'Alex Rivera'}
+            {profile?.user?.name || 'Volunteer'}
           </h1>
           <p className="text-sm text-slate-500">
             Vehicle: <strong>{profile?.vehicleType || 'VAN'}</strong> • Transporting surplus food from donors to recipient shelters.

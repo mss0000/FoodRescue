@@ -1,8 +1,7 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
 import { apiClient } from '../../../services/api-client';
-import { demoImpactSummary, demoInventory, demoPendingDonations } from '../../../lib/demo-data';
-import { useDemoData } from '../../../hooks/useDemoData';
+import { useApiData } from '../../../hooks/useApiData';
 import { StatCard } from '../../../components/ui/StatCard';
 import { StatusBadge } from '../../../components/ui/StatusBadge';
 import { 
@@ -20,22 +19,11 @@ import {
 } from 'lucide-react';
 
 export default function NgoDashboard() {
-  const { data, loading, error: loadError } = useDemoData<{
+  const { data, loading, error: loadError } = useApiData<{
     summary: any;
     expiringItems: any[];
     pendingDonations: any[];
   }>(
-    () => {
-      const inventory = demoInventory();
-      const now = Date.now();
-      return {
-        summary: demoImpactSummary(),
-        expiringItems: inventory.filter(
-          (i: any) => new Date(i.expiryAt).getTime() - now < 86400000 && i.remainingQuantity > 0,
-        ),
-        pendingDonations: demoPendingDonations(),
-      };
-    },
     async () => {
       const [impactRes, inventoryRes, pendingRes] = await Promise.all([
         apiClient.get('/reports/impact'),

@@ -1,15 +1,12 @@
 import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { useAuth } from '../../../app/auth-context';
 import { apiClient } from '../../../services/api-client';
-import { demoInventory, demoPublicListings } from '../../../lib/demo-data';
-import { useDemoData } from '../../../hooks/useDemoData';
+import { useApiData } from '../../../hooks/useApiData';
 import { StatusBadge } from '../../../components/ui/StatusBadge';
 import { Modal } from '../../../components/ui/Modal';
 import { ArrowLeft, ShoppingBag, PlusCircle, CheckCircle2, AlertTriangle, Clock } from 'lucide-react';
 
 export default function NgoMarketplace() {
-  const { demoMode } = useAuth();
   const [isPublishModalOpen, setIsPublishModalOpen] = useState(false);
   const [form, setForm] = useState({
     inventoryItemId: '',
@@ -26,11 +23,7 @@ export default function NgoMarketplace() {
   });
   const [submitting, setSubmitting] = useState(false);
 
-  const { data } = useDemoData<{ listings: any[]; inventory: any[] }>(
-    () => ({
-      listings: demoPublicListings(),
-      inventory: demoInventory().filter((i: any) => i.remainingQuantity > 0),
-    }),
+  const { data } = useApiData<{ listings: any[]; inventory: any[] }>(
     async () => {
       const [listRes, invRes] = await Promise.all([
         apiClient.get('/public-listings'),
@@ -61,18 +54,16 @@ export default function NgoMarketplace() {
   const handlePublish = async (e: React.FormEvent) => {
     e.preventDefault();
     setSubmitting(true);
-    if (!demoMode) {
-      try {
-        await apiClient.post('/public-listings', {
-          ...form,
-          quantity: Number(form.quantity),
-          pricePerUnit: form.mode === 'LOW_COST' ? Number(form.pricePerUnit) : 0,
-        });
-      } catch (err: any) {
-        alert(err?.response?.data?.message || 'Failed to publish surplus');
-        setSubmitting(false);
-        return;
-      }
+    try {
+      await apiClient.post('/public-listings', {
+        ...form,
+        quantity: Number(form.quantity),
+        pricePerUnit: form.mode === 'LOW_COST' ? Number(form.pricePerUnit) : 0,
+      });
+    } catch (err: any) {
+      alert(err?.response?.data?.message || 'Failed to publish surplus');
+      setSubmitting(false);
+      return;
     }
     setIsPublishModalOpen(false);
     setSubmitting(false);

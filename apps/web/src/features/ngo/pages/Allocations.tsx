@@ -1,9 +1,7 @@
 import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { useAuth } from '../../../app/auth-context';
 import { apiClient } from '../../../services/api-client';
-import { demoAllocationSuggestions, demoInventory } from '../../../lib/demo-data';
-import { useDemoData } from '../../../hooks/useDemoData';
+import { useApiData } from '../../../hooks/useApiData';
 import { StatusBadge } from '../../../components/ui/StatusBadge';
 import { Modal } from '../../../components/ui/Modal';
 import {
@@ -18,7 +16,6 @@ import {
 } from 'lucide-react';
 
 export default function NgoAllocations() {
-  const { demoMode } = useAuth();
   const [selectedItem, setSelectedItem] = useState<any>(null);
   const [suggestions, setSuggestions] = useState<any[]>([]);
   const [loadingSuggestions, setLoadingSuggestions] = useState(false);
@@ -31,10 +28,7 @@ export default function NgoAllocations() {
   const [submitting, setSubmitting] = useState(false);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
 
-  // Demo mode yields the fabricated ledger, so every allocation step below can
-  // be demonstrated end-to-end without a seeded database.
-  const { data: inventory } = useDemoData<any[]>(
-    () => demoInventory().filter((i: any) => i.remainingQuantity > 0),
+  const { data: inventory } = useApiData<any[]>(
     async () => ((await apiClient.get('/inventory')).data || []).filter((i: any) => i.remainingQuantity > 0),
   );
 
@@ -55,9 +49,7 @@ export default function NgoAllocations() {
     setLoadingSuggestions(true);
     setSuccessMsg(null);
     try {
-      const suggestions = demoMode
-        ? demoAllocationSuggestions(item.id)
-        : (await apiClient.get(`/allocations/suggest/${item.id}`)).data || [];
+      const suggestions = (await apiClient.get(`/allocations/suggest/${item.id}`)).data || [];
       setSuggestions(suggestions);
       if (suggestions.length > 0) {
         const top = suggestions[0];
@@ -79,22 +71,18 @@ export default function NgoAllocations() {
     e.preventDefault();
     if (!selectedItem || !allocationForm.organisationId) return;
     setSubmitting(true);
-    // Demo mode has no backend to persist to — the success message alone
-    // demonstrates the confirmation step.
-    if (!demoMode) {
-      try {
-        await apiClient.post('/allocations', {
-          inventoryItemId: selectedItem.id,
-          organisationId: allocationForm.organisationId,
-          quantity: Number(allocationForm.quantity),
-          requestId: allocationForm.requestId || undefined,
-          matchScore: allocationForm.matchScore,
-        });
-      } catch (err: any) {
-        alert(err?.response?.data?.message || 'Allocation failed');
-        setSubmitting(false);
-        return;
-      }
+    try {
+      await apiClient.post('/allocations', {
+        inventoryItemId: selectedItem.id,
+        organisationId: allocationForm.organisationId,
+        quantity: Number(allocationForm.quantity),
+        requestId: allocationForm.requestId || undefined,
+        matchScore: allocationForm.matchScore,
+      });
+    } catch (err: any) {
+      alert(err?.response?.data?.message || 'Allocation failed');
+      setSubmitting(false);
+      return;
     }
     setSuccessMsg(`Successfully allocated ${allocationForm.quantity} ${selectedItem.unit} and created Delivery Task!`);
     setSubmitting(false);

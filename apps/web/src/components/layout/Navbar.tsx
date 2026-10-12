@@ -1,23 +1,19 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { Link, useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../../app/auth-context';
-import { DEMO_ROLE_HOME, DEMO_SWITCHER_ROLES, demoNotifications } from '../../lib/demo-data';
 import { apiClient } from '../../services/api-client';
 import {
   HeartHandshake,
   Bell,
   LogOut,
-  Sparkles,
   ChevronDown,
-  ToggleLeft,
-  ToggleRight,
   LogIn,
   UserPlus,
   User,
 } from 'lucide-react';
 
 export const Navbar: React.FC = () => {
-  const { user, logout, quickLogin, demoMode, demoModeAvailable, setDemoMode } = useAuth();
+  const { user, logout } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
 
@@ -25,15 +21,12 @@ export const Navbar: React.FC = () => {
   const [showNotifications, setShowNotifications] = useState(false);
   const [showUserMenu, setShowUserMenu] = useState(false);
   const [unreadCount, setUnreadCount] = useState(0);
-  const [demoError, setDemoError] = useState<string | null>(null);
   const notifRef = useRef<HTMLDivElement>(null);
   const userMenuRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     fetchNotifications();
-    // demoMode is a dependency: toggling demo on/off changes which notification
-    // source is authoritative, so the bell must be recomputed.
-  }, [user, demoMode]);
+  }, [user]);
 
   // Close dropdowns on outside click
   useEffect(() => {
@@ -56,52 +49,24 @@ export const Navbar: React.FC = () => {
       return;
     }
 
-    // Demo mode short-circuits to the fabricated feed and never hits the API, so
-    // the bell is populated for every demo persona.
-    if (demoMode) {
-      const demoNotifs = demoNotifications(user.role);
-      setNotifications(demoNotifs);
-      setUnreadCount(demoNotifs.filter((n: any) => !n.isRead).length);
-      return;
-    }
-
     try {
       const res = await apiClient.get('/notifications/mine');
       setNotifications(res.data || []);
       setUnreadCount((res.data || []).filter((n: any) => !n.isRead).length);
     } catch {
-      // Non-demo session: a failed request means an empty bell. Fabricated
-      // notifications must never be shown to someone browsing real data.
       setNotifications([]);
       setUnreadCount(0);
     }
   };
 
   const markAllRead = async () => {
-    if (!demoMode) {
-      try {
-        await apiClient.post('/notifications/read-all');
-      } catch {
-        // Best effort — the local read-state update below still applies.
-      }
+    try {
+      await apiClient.post('/notifications/read-all');
+    } catch {
+      // Best effort — the local read-state update below still applies.
     }
     setNotifications((prev) => prev.map((n) => ({ ...n, isRead: true })));
     setUnreadCount(0);
-  };
-
-  const handleQuickSwitch = async (role: string) => {
-    setDemoError(null);
-    try {
-      // quickLogin re-enables demo mode internally, so switching personas always
-      // lands on the fabricated dataset.
-      await quickLogin(role);
-    } catch (err: any) {
-      // Keep the current session and explain why the switch failed instead of doing
-      // nothing (or faking a session with a bogus token).
-      setDemoError(err?.message || 'Demo sign-in failed.');
-      return;
-    }
-    navigate(DEMO_ROLE_HOME[role] || '/');
   };
 
   const roleLabel = (role: string) =>
@@ -121,56 +86,6 @@ export const Navbar: React.FC = () => {
 
   return (
     <header className="sticky top-0 z-50 bg-white border-b border-slate-200 shadow-sm">
-      {/* ── Demo Mode Switcher Bar ── */}
-      {demoMode && demoModeAvailable && (
-        <div className="bg-slate-900 text-white px-4 py-1.5 text-xs flex flex-wrap items-center justify-between gap-2 border-b border-slate-800">
-          <div className="flex items-center gap-2">
-            <Sparkles className="w-3.5 h-3.5 text-amber-400 animate-pulse" />
-            <span className="text-amber-400 font-semibold uppercase tracking-wider">
-              Demo Mode
-            </span>
-            <span className="text-slate-400 hidden sm:inline">
-              — Sample data, switch stakeholder instantly:
-            </span>
-          </div>
-
-          <div className="flex items-center flex-wrap gap-1.5">
-            {DEMO_SWITCHER_ROLES.map(({ role, label, active }) => (
-              <button
-                key={role}
-                onClick={() => handleQuickSwitch(role)}
-                className={`px-2.5 py-0.5 rounded text-xs font-medium transition ${
-                  user?.role === role
-                    ? `${active} text-white shadow-sm`
-                    : 'bg-slate-800 text-slate-300 hover:bg-slate-700'
-                }`}
-              >
-                {label}
-              </button>
-            ))}
-
-            {/* Exit Demo Mode button — switches to live database data. */}
-            <button
-              onClick={() => setDemoMode(false)}
-              title="Exit Demo Mode — show real database data"
-              className="ml-2 flex items-center gap-1 px-2.5 py-0.5 rounded bg-rose-700 hover:bg-rose-600 text-white text-xs font-semibold transition"
-            >
-              <ToggleRight className="w-3.5 h-3.5" />
-              Exit Demo
-            </button>
-
-            {demoError && (
-              <span
-                title={demoError}
-                className="ml-2 max-w-xs truncate px-2 py-0.5 rounded bg-rose-600 text-white text-xs font-semibold"
-              >
-                {demoError}
-              </span>
-            )}
-          </div>
-        </div>
-      )}
-
       {/* ── Main Nav Bar ── */}
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div className="flex justify-between items-center h-16">
@@ -291,27 +206,6 @@ export const Navbar: React.FC = () => {
                       </span>
                     </div>
 
-                    {/* Demo mode toggle */}
-                    <div className="px-4 py-2.5 border-b border-slate-100">
-                      <button
-                        onClick={() => setDemoMode(!demoMode)}
-                        className="w-full flex items-center justify-between text-xs font-semibold text-slate-700 hover:text-brand-700 transition"
-                      >
-                        <span className="flex items-center gap-2">
-                          <Sparkles className="w-3.5 h-3.5 text-amber-500" />
-                          Demo Mode
-                        </span>
-                        {demoMode ? (
-                          <ToggleRight className="w-5 h-5 text-brand-600" />
-                        ) : (
-                          <ToggleLeft className="w-5 h-5 text-slate-400" />
-                        )}
-                      </button>
-                      <p className="text-[10px] text-slate-400 mt-1">
-                        {demoMode ? 'Showing made-up sample data' : 'Showing live database data'}
-                      </p>
-                    </div>
-
                     <button
                       onClick={() => { logout(); navigate('/'); setShowUserMenu(false); }}
                       className="w-full text-left px-4 py-2.5 text-xs font-semibold text-rose-600 hover:bg-rose-50 transition flex items-center gap-2"
@@ -324,22 +218,6 @@ export const Navbar: React.FC = () => {
               </div>
             ) : (
               <div className="flex items-center gap-2">
-                {/* Show Demo Mode toggle even when logged out */}
-                {demoModeAvailable && (
-                  <button
-                    onClick={() => setDemoMode(!demoMode)}
-                    title={demoMode ? 'Exit Demo Mode' : 'Enter Demo Mode'}
-                    className="hidden sm:flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold border transition text-slate-600 border-slate-200 hover:border-brand-400 hover:text-brand-700"
-                  >
-                    <Sparkles className="w-3.5 h-3.5 text-amber-500" />
-                    {demoMode ? 'Exit Demo' : 'Demo Mode'}
-                    {demoMode ? (
-                      <ToggleRight className="w-4 h-4 text-brand-600" />
-                    ) : (
-                      <ToggleLeft className="w-4 h-4 text-slate-400" />
-                    )}
-                  </button>
-                )}
                 <Link
                   to="/login"
                   className="flex items-center gap-1.5 px-3.5 py-1.5 text-sm font-semibold text-slate-700 hover:text-slate-900 hover:bg-slate-100 rounded-lg transition"

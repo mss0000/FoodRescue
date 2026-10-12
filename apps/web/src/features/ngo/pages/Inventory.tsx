@@ -1,15 +1,13 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
 import { apiClient } from '../../../services/api-client';
-import { demoInventory } from '../../../lib/demo-data';
-import { useDemoData } from '../../../hooks/useDemoData';
+import { useApiData } from '../../../hooks/useApiData';
 import { StatusBadge } from '../../../components/ui/StatusBadge';
 import { QuantityBar } from '../../../components/ui/QuantityBar';
 import { ArrowLeft, Sparkles, AlertTriangle, Package, RefreshCw, ShoppingBag } from 'lucide-react';
 
 export default function NgoInventory() {
-  const { data, loading, error: loadError, reload } = useDemoData<any[]>(
-    demoInventory,
+  const { data, loading, error: loadError, reload } = useApiData<any[]>(
     async () => (await apiClient.get('/inventory')).data || [],
   );
   const items = data || [];

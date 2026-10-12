@@ -1,14 +1,12 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
 import { donationService } from '../../../services/donation.service';
-import { demoDonations } from '../../../lib/demo-data';
-import { useDemoData } from '../../../hooks/useDemoData';
+import { useApiData } from '../../../hooks/useApiData';
 import { StatusBadge } from '../../../components/ui/StatusBadge';
 import { ArrowLeft, ArrowRight, PlusCircle, Search } from 'lucide-react';
 
 export default function Donations() {
-  const { data, loading } = useDemoData<any[]>(
-    demoDonations,
+  const { data, loading } = useApiData<any[]>(
     async () => (await donationService.listMine()) || [],
   );
   const donations = data || [];

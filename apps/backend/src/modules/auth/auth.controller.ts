@@ -22,12 +22,6 @@ export class AuthController {
     return this.authService.login(dto);
   }
 
-  @Post('quick-login')
-  @Public()
-  quickLogin(@Body('role') role: string) {
-    return this.authService.quickLogin(role);
-  }
-
   @UseGuards(JwtAuthGuard)
   @Get('me')
   getMe(@CurrentUser() user: any) {

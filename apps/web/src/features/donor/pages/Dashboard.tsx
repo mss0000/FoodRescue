@@ -1,8 +1,7 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
 import { donationService } from '../../../services/donation.service';
-import { demoDonations } from '../../../lib/demo-data';
-import { useDemoData } from '../../../hooks/useDemoData';
+import { useApiData } from '../../../hooks/useApiData';
 import { StatCard } from '../../../components/ui/StatCard';
 import { StatusBadge } from '../../../components/ui/StatusBadge';
 import { 
@@ -17,8 +16,7 @@ import {
 } from 'lucide-react';
 
 export default function DonorDashboard() {
-  const { data, loading, error: loadError } = useDemoData<any[]>(
-    demoDonations,
+  const { data, loading, error: loadError } = useApiData<any[]>(
     async () => (await donationService.listMine()) || [],
   );
   const donations = data || [];

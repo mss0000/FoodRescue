@@ -1,9 +1,7 @@
 import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { useAuth } from '../../../app/auth-context';
 import { apiClient } from '../../../services/api-client';
-import { demoDeliveries, demoVolunteers } from '../../../lib/demo-data';
-import { useDemoData } from '../../../hooks/useDemoData';
+import { useApiData } from '../../../hooks/useApiData';
 import { StatusBadge } from '../../../components/ui/StatusBadge';
 import { Modal } from '../../../components/ui/Modal';
 import {
@@ -18,13 +16,11 @@ import {
 } from 'lucide-react';
 
 export default function NgoLogistics() {
-  const { demoMode } = useAuth();
   const [selectedDelivery, setSelectedDelivery] = useState<any>(null);
   const [selectedVolunteerId, setSelectedVolunteerId] = useState('');
   const [isAssignModalOpen, setIsAssignModalOpen] = useState(false);
 
-  const { data } = useDemoData<{ deliveries: any[]; volunteers: any[] }>(
-    () => ({ deliveries: demoDeliveries(), volunteers: demoVolunteers() }),
+  const { data } = useApiData<{ deliveries: any[]; volunteers: any[] }>(
     async () => {
       const [delRes, volRes] = await Promise.all([
         apiClient.get('/deliveries'),
@@ -38,15 +34,13 @@ export default function NgoLogistics() {
 
   const handleAssignVolunteer = async () => {
     if (!selectedDelivery || !selectedVolunteerId) return;
-    if (!demoMode) {
-      try {
-        await apiClient.post(`/deliveries/${selectedDelivery.id}/assign-volunteer`, {
-          volunteerId: selectedVolunteerId,
-        });
-      } catch (err: any) {
-        alert(err?.response?.data?.message || 'Assignment failed');
-        return;
-      }
+    try {
+      await apiClient.post(`/deliveries/${selectedDelivery.id}/assign-volunteer`, {
+        volunteerId: selectedVolunteerId,
+      });
+    } catch (err: any) {
+      alert(err?.response?.data?.message || 'Assignment failed');
+      return;
     }
     setIsAssignModalOpen(false);
   };

@@ -1,9 +1,7 @@
 import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { useAuth } from '../../../app/auth-context';
 import { donationService } from '../../../services/donation.service';
-import { demoPendingDonations } from '../../../lib/demo-data';
-import { useDemoData } from '../../../hooks/useDemoData';
+import { useApiData } from '../../../hooks/useApiData';
 import { StatusBadge } from '../../../components/ui/StatusBadge';
 import { Modal } from '../../../components/ui/Modal';
 import { ArrowLeft, CheckCircle2, XCircle, Clock, MapPin, Eye } from 'lucide-react';
@@ -13,22 +11,17 @@ export default function NgoDonations() {
   const [rejectReason, setRejectReason] = useState('');
   const [isRejectModalOpen, setIsRejectModalOpen] = useState(false);
 
-  const { data, loading, setData, reload } = useDemoData<any[]>(
-    demoPendingDonations,
+  const { data, loading, setData, reload } = useApiData<any[]>(
     async () => (await donationService.pendingQueue()) || [],
   );
   const pending = data || [];
 
   const handleVerify = async (id: string, accept: boolean, reason?: string) => {
-    // In demo mode there is no backend to mutate, so the row is simply removed
-    // from the in-memory queue to demonstrate the flow.
-    if (!demoMode) {
-      try {
-        await donationService.verify(id, accept, reason);
-      } catch (err: any) {
-        alert(err?.response?.data?.message || 'Verification update failed');
-        return;
-      }
+    try {
+      await donationService.verify(id, accept, reason);
+    } catch (err: any) {
+      alert(err?.response?.data?.message || 'Verification update failed');
+      return;
     }
     setData((prev: any[] | null) => (prev || []).filter((d) => d.id !== id));
     setIsRejectModalOpen(false);

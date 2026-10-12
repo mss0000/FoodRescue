@@ -16,7 +16,7 @@ import {
 } from 'lucide-react';
 
 export default function Landing() {
-  const { user, quickLogin } = useAuth();
+  const { user } = useAuth();
 
   const lifecycleSteps = [
     { step: '01', title: 'Food Donation', role: 'Donor', desc: 'Surplus food listed with quantities, servings, expiry windows, & food safety handling guidelines.' },
