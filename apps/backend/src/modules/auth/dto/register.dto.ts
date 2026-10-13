@@ -4,7 +4,6 @@ import { UserRole } from '../../../common/enums';
 export const PUBLIC_REGISTRATION_ROLES: UserRole[] = [
   UserRole.DONOR,
   UserRole.REGISTERED_ORGANISATION,
-  UserRole.VOLUNTEER,
   UserRole.PUBLIC_USER,
 ];
 

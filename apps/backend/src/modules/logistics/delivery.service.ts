@@ -28,6 +28,16 @@ export class DeliveryService {
     return role === 'CENTRAL_NGO' || role === 'PLATFORM_ADMIN';
   }
 
+  private async assertVerifiedVolunteer(userId: string) {
+    const profile = await this.prisma.volunteerProfile.findUnique({
+      where: { userId },
+      select: { verificationStatus: true },
+    });
+    if (!profile || profile.verificationStatus !== 'VERIFIED') {
+      throw new ForbiddenException('Volunteer tasks are available after NGO approval');
+    }
+  }
+
   /**
    * A volunteer may only act on a delivery they are assigned to; NGO/admin staff
    * may act on any delivery.
@@ -51,7 +61,20 @@ export class DeliveryService {
       include: {
         organisation: true,
         allocation: { include: { inventoryItem: { include: { donation: true } } } },
-        volunteerAssignments: { include: { volunteer: { include: { user: true } } } },
+        volunteerAssignments: {
+          include: {
+            volunteer: {
+              select: {
+                id: true,
+                userId: true,
+                hasVehicle: true,
+                vehicleType: true,
+                vehicleCapacity: true,
+                user: { select: { name: true, email: true, phone: true } },
+              },
+            },
+          },
+        },
         proofsOfDelivery: true,
         distributionRecord: true,
       },
@@ -65,7 +88,20 @@ export class DeliveryService {
       include: {
         organisation: true,
         allocation: { include: { inventoryItem: { include: { donation: true } } } },
-        volunteerAssignments: { include: { volunteer: { include: { user: true } } } },
+        volunteerAssignments: {
+          include: {
+            volunteer: {
+              select: {
+                id: true,
+                userId: true,
+                hasVehicle: true,
+                vehicleType: true,
+                vehicleCapacity: true,
+                user: { select: { name: true, email: true, phone: true } },
+              },
+            },
+          },
+        },
         proofsOfDelivery: true,
         distributionRecord: true,
       },
@@ -82,17 +118,35 @@ export class DeliveryService {
       include: {
         organisation: true,
         allocation: { include: { inventoryItem: { include: { donation: true } } } },
-        volunteerAssignments: { include: { volunteer: { include: { user: true } } } },
+        volunteerAssignments: {
+          include: {
+            volunteer: {
+              select: {
+                id: true,
+                userId: true,
+                hasVehicle: true,
+                vehicleType: true,
+                vehicleCapacity: true,
+                user: { select: { name: true, email: true, phone: true } },
+              },
+            },
+          },
+        },
       },
       orderBy: { createdAt: 'desc' },
     });
+  }
+
+  async assertCanBrowseTasks(userId: string) {
+    await this.assertVerifiedVolunteer(userId);
+    return this.listAvailableForVolunteers();
   }
 
   async listForVolunteer(userIdOrVolId: string) {
     const volunteer = await this.prisma.volunteerProfile.findFirst({
       where: { OR: [{ id: userIdOrVolId }, { userId: userIdOrVolId }] },
     });
-    if (!volunteer) return [];
+    if (!volunteer || volunteer.verificationStatus !== 'VERIFIED') return [];
 
     return this.prisma.delivery.findMany({
       where: {
@@ -101,7 +155,20 @@ export class DeliveryService {
       include: {
         organisation: true,
         allocation: { include: { inventoryItem: { include: { donation: true } } } },
-        volunteerAssignments: { include: { volunteer: { include: { user: true } } } },
+        volunteerAssignments: {
+          include: {
+            volunteer: {
+              select: {
+                id: true,
+                userId: true,
+                hasVehicle: true,
+                vehicleType: true,
+                vehicleCapacity: true,
+                user: { select: { name: true, email: true, phone: true } },
+              },
+            },
+          },
+        },
         proofsOfDelivery: true,
       },
       orderBy: { createdAt: 'desc' },
@@ -112,9 +179,11 @@ export class DeliveryService {
     const delivery = await this.getById(deliveryId);
     const volunteer = await this.prisma.volunteerProfile.findUnique({
       where: { id: volunteerId },
-      include: { user: true },
     });
     if (!volunteer) throw new NotFoundException('Volunteer not found');
+    if (volunteer.verificationStatus !== 'VERIFIED') {
+      throw new ForbiddenException('Only approved volunteers can be assigned to deliveries');
+    }
 
     const assignment = await this.prisma.deliveryVolunteer.create({
       data: {
@@ -158,6 +227,7 @@ export class DeliveryService {
       if ((assignment as any).volunteer?.userId !== callerId) {
         throw new ForbiddenException('This task is not assigned to you');
       }
+      if (callerId) await this.assertVerifiedVolunteer(callerId);
     }
 
     const updated = await this.prisma.deliveryVolunteer.update({
@@ -187,6 +257,10 @@ export class DeliveryService {
 
     // Only the assigned volunteer (or NGO/admin staff) may advance a delivery.
     this.assertVolunteerAccess(delivery, caller);
+    if (caller?.role === 'VOLUNTEER') {
+      const callerId = caller.userId || caller.id;
+      if (callerId) await this.assertVerifiedVolunteer(callerId);
+    }
 
     // Enforce the state machine (a no-op to the current status is allowed).
     if (status !== delivery.status) {
@@ -240,6 +314,10 @@ export class DeliveryService {
 
     // Only the assigned volunteer (or NGO/admin staff) may upload proof.
     this.assertVolunteerAccess(delivery, callerObj);
+    if (callerObj?.role === 'VOLUNTEER') {
+      const callerId = callerObj.userId || callerObj.id;
+      if (callerId) await this.assertVerifiedVolunteer(callerId);
+    }
 
     const proof = await this.prisma.proofOfDelivery.create({
       data: {

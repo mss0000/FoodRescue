@@ -7,6 +7,7 @@ import { JwtService } from '@nestjs/jwt';
 import * as bcrypt from 'bcryptjs';
 import { AuthService } from '../../src/modules/auth/auth.service';
 import { RegisterDto } from '../../src/modules/auth/dto/register.dto';
+import { RegisterVolunteerDto } from '../../src/modules/auth/dto/register-volunteer.dto';
 import { LoginDto } from '../../src/modules/auth/dto/login.dto';
 import { PrismaService } from '../../src/database/prisma.service';
 
@@ -45,6 +46,80 @@ describe('AuthService', () => {
       await expect(service.register(registerDto)).rejects.toBeInstanceOf(ConflictException);
       // Normalizes email (trim + lowercase) before the uniqueness lookup.
       expect(authRepository.findByEmailOrPhone).toHaveBeenCalledWith('donor@example.com');
+    });
+
+    describe('registerVolunteer()', () => {
+      it('creates a pending volunteer profile using only the submitted application details', async () => {
+        authRepository.findByEmailOrPhone.mockResolvedValue(null);
+        const createdUser = {
+          id: 'volunteer-1',
+          name: 'Test Volunteer',
+          email: 'volunteer@example.com',
+          role: 'VOLUNTEER',
+          passwordHash: 'bcrypt-hash',
+        };
+        const tx = {
+          user: { create: jest.fn().mockResolvedValue(createdUser) },
+          volunteerProfile: { create: jest.fn().mockResolvedValue({ id: 'profile-1' }) },
+        };
+        prisma.$transaction.mockImplementation(async (callback: any) => callback(tx));
+        const dto: RegisterVolunteerDto = {
+          name: 'Test Volunteer',
+          email: ' Volunteer@Example.com ',
+          password: 'supersecret123',
+          phone: '+1 555 0123',
+          identificationInfo: 'Government photo ID, to be checked in person',
+          hasVehicle: false,
+        };
+
+        await service.registerVolunteer(dto);
+
+        expect(tx.user.create.mock.calls[0][0].data).toEqual(expect.objectContaining({
+          email: 'volunteer@example.com',
+          phone: '+1 555 0123',
+          role: 'VOLUNTEER',
+        }));
+        expect(tx.volunteerProfile.create).toHaveBeenCalledWith({
+          data: {
+            userId: 'volunteer-1',
+            identificationInfo: dto.identificationInfo,
+            hasVehicle: false,
+            vehicleType: null,
+            vehicleCapacity: null,
+            verificationStatus: 'PENDING',
+            isAvailable: false,
+          },
+        });
+      });
+
+      it('stores vehicle information only when the applicant says they have a vehicle', async () => {
+        authRepository.findByEmailOrPhone.mockResolvedValue(null);
+        const tx = {
+          user: { create: jest.fn().mockResolvedValue({ id: 'volunteer-2', role: 'VOLUNTEER', email: 'v@example.com' }) },
+          volunteerProfile: { create: jest.fn() },
+        };
+        prisma.$transaction.mockImplementation(async (callback: any) => callback(tx));
+        await service.registerVolunteer({
+          name: 'Volunteer',
+          email: 'v@example.com',
+          password: 'supersecret123',
+          phone: '+1 555 0123',
+          identificationInfo: 'In-person verification',
+          hasVehicle: true,
+          vehicleType: 'BICYCLE',
+          vehicleCapacity: '2 boxes',
+        });
+
+        expect(tx.volunteerProfile.create).toHaveBeenCalledWith({
+          data: expect.objectContaining({
+            hasVehicle: true,
+            vehicleType: 'BICYCLE',
+            vehicleCapacity: '2 boxes',
+            verificationStatus: 'PENDING',
+            isAvailable: false,
+          }),
+        });
+      });
     });
 
     it('creates the user in a transaction and returns a signed token without the password hash', async () => {
@@ -116,6 +191,21 @@ describe('AuthService', () => {
       await expect(service.login(dto)).rejects.toBeInstanceOf(UnauthorizedException);
     });
 
+    it('rejects login for a suspended account with the correct password', async () => {
+      const passwordHash = await bcrypt.hash('correct-password-123', 4);
+      authRepository.findByEmailOrPhone.mockResolvedValue({
+        id: 'user-1',
+        passwordHash,
+        role: 'PLATFORM_ADMIN',
+        status: 'SUSPENDED',
+      });
+
+      await expect(
+        service.login({ identifier: 'admin@example.com', password: 'correct-password-123' }),
+      ).rejects.toMatchObject({ message: 'Account is unavailable' });
+      expect(jwtService.sign).not.toHaveBeenCalled();
+    });
+
     it('returns a signed token and strips passwordHash on success', async () => {
       const passwordHash = await bcrypt.hash('correct-password-123', 4);
       const user = {
@@ -149,6 +239,85 @@ describe('AuthService', () => {
     });
   });
 
+  describe('password reset', () => {
+    it('creates an audited request only for a public user without disclosing account existence', async () => {
+      const create = jest.fn().mockResolvedValue({ id: 'reset-1' });
+      const auditCreate = jest.fn().mockResolvedValue({ id: 'audit-1' });
+      const tx = {
+        passwordResetRequest: {
+          findFirst: jest.fn().mockResolvedValue(null),
+          create,
+        },
+        auditLog: { create: auditCreate },
+      };
+      prisma.user.findUnique = jest.fn().mockResolvedValue({ id: 'public-1', role: 'PUBLIC_USER' });
+      prisma.$transaction.mockImplementation(async (callback: any) => callback(tx));
+
+      const result = await service.requestPasswordReset(' PUBLIC@EXAMPLE.COM ');
+
+      expect(prisma.user.findUnique).toHaveBeenCalledWith({
+        where: { email: 'public@example.com' },
+        select: { id: true, role: true },
+      });
+      expect(create).toHaveBeenCalledWith({ data: { userId: 'public-1' }, select: { id: true } });
+      expect(auditCreate).toHaveBeenCalledWith({
+        data: expect.objectContaining({ action: 'PASSWORD_RESET_REQUESTED', userId: 'public-1' }),
+      });
+      expect(result.message).toMatch(/If an eligible public account matches/);
+    });
+
+    it('does not create a reset request for a non-public account', async () => {
+      prisma.user.findUnique = jest.fn().mockResolvedValue({ id: 'donor-1', role: 'DONOR' });
+
+      const result = await service.requestPasswordReset('donor@example.com');
+
+      expect(prisma.$transaction).not.toHaveBeenCalled();
+      expect(result.message).toMatch(/If an eligible public account matches/);
+    });
+
+    it('hashes the new password and consumes a valid reset code once', async () => {
+      const token = 'a'.repeat(64);
+      const findFirst = jest.fn().mockResolvedValue({ id: 'reset-1', userId: 'public-1' });
+      const updateMany = jest.fn().mockResolvedValue({ count: 1 });
+      const userUpdate = jest.fn().mockResolvedValue({});
+      const auditCreate = jest.fn().mockResolvedValue({});
+      const tx = {
+        passwordResetRequest: { findFirst, updateMany },
+        user: { update: userUpdate },
+        auditLog: { create: auditCreate },
+      };
+      prisma.$transaction.mockImplementation(async (callback: any) => callback(tx));
+
+      const result = await service.completePasswordReset(token, 'StrongPassword123');
+
+      expect(findFirst).toHaveBeenCalledWith(expect.objectContaining({
+        where: expect.objectContaining({
+          tokenHash: expect.not.stringMatching(token),
+          status: 'ISSUED',
+        }),
+      }));
+      expect(updateMany).toHaveBeenCalledTimes(2);
+      expect(userUpdate).toHaveBeenCalledWith({
+        where: { id: 'public-1' },
+        data: { passwordHash: expect.not.stringMatching('StrongPassword123') },
+      });
+      expect(auditCreate).toHaveBeenCalledWith({
+        data: expect.objectContaining({ action: 'PASSWORD_RESET_COMPLETED', userId: 'public-1' }),
+      });
+      expect(result.message).toMatch(/Password updated/);
+    });
+
+    it('rejects an invalid or expired reset code', async () => {
+      prisma.$transaction.mockImplementation(async (callback: any) => callback({
+        passwordResetRequest: { findFirst: jest.fn().mockResolvedValue(null) },
+      }));
+
+      await expect(
+        service.completePasswordReset('a'.repeat(64), 'StrongPassword123'),
+      ).rejects.toMatchObject({ message: 'Reset code is invalid or expired.' });
+    });
+  });
+
   describe('getMe()', () => {
     it('throws NotFoundException for a missing user', async () => {
       authRepository.findById.mockResolvedValue(null);
@@ -171,4 +340,3 @@ describe('AuthService', () => {
     });
   });
 });
-

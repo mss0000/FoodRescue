@@ -34,6 +34,7 @@ model User {
 
   notifications Notification[]
   auditLogs     AuditLog[]
+  passwordResetRequests PasswordResetRequest[]
   complaintsMade Complaint[] @relation("ReporterUser")
   complaintsAgainst Complaint[] @relation("TargetUser")
 }
@@ -117,10 +118,10 @@ model VolunteerProfile {
   user               User                @relation(fields: [userId], references: [id], onDelete: Cascade)
   identificationInfo String?
   hasVehicle         Boolean             @default(false)
-  vehicleType        String?             @default("CAR") // CAR, VAN, MOTORCYCLE, BICYCLE, ON_FOOT
-  vehicleCapacity    String?             @default("100 kg")
+  vehicleType        String?             // CAR, VAN, MOTORCYCLE, BICYCLE
+  vehicleCapacity    String?
   verificationStatus String              @default("PENDING") // PENDING, VERIFIED, REJECTED
-  isAvailable        Boolean             @default(true)
+  isAvailable        Boolean             @default(false)
   assignments        DeliveryVolunteer[]
 }
 
@@ -130,6 +131,19 @@ model PublicUserProfile {
   user    User          @relation(fields: [userId], references: [id], onDelete: Cascade)
   address String?
   claims  PublicClaim[]
+}
+
+model PasswordResetRequest {
+  id          String   @id @default(uuid())
+  userId      String
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  status      String   @default("PENDING") // PENDING, ISSUED, COMPLETED, REJECTED, EXPIRED
+  tokenHash   String?  @unique
+  issuedAt    DateTime?
+  expiresAt   DateTime?
+  completedAt DateTime?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
 }
 
 // ---------------------------------------------------------------------------

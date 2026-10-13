@@ -75,6 +75,9 @@ export default function NgoDashboard() {
           <Link to="/ngo/organisations" className="px-3 py-1.5 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-800 text-xs font-semibold border border-blue-200 transition">
             Recipient Orgs
           </Link>
+          <Link to="/ngo/volunteers" className="px-3 py-1.5 rounded-lg bg-purple-50 hover:bg-purple-100 text-purple-800 text-xs font-semibold border border-purple-200 transition">
+            Volunteer Applications
+          </Link>
         </div>
       </div>
 

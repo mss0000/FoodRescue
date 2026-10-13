@@ -47,7 +47,7 @@ async function main() {
   // Platform Admin
   const adminUser = await prisma.user.create({
     data: {
-      name: 'Sarah Jenkins (Admin)',
+      name: 'Admin',
       email: 'admin@shareplate.org',
       phone: '+1-555-0100',
       passwordHash,

@@ -1,9 +1,17 @@
 import { FormEvent, useState } from 'react';
-import { useNavigate, Link } from 'react-router-dom';
+import { useNavigate, Link, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../../../app/auth-context';
 import { ROLE_HOME } from '../../../lib/permissions';
 import { HeartHandshake, Lock, Mail, LogIn } from 'lucide-react';
 import { apiClient } from '../../../services/api-client';
+
+const PORTAL_LABELS: Record<string, string> = {
+  DONOR: 'Donor Portal',
+  CENTRAL_NGO: 'NGO Control Hub',
+  REGISTERED_ORGANISATION: 'Organisation Portal',
+  VOLUNTEER: 'Volunteer Portal',
+  PLATFORM_ADMIN: 'Admin Portal',
+};
 
 export default function Login() {
   const [email, setEmail] = useState('');
@@ -12,6 +20,10 @@ export default function Login() {
   const [loading, setLoading] = useState(false);
   const { login } = useAuth();
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const requestedPortal = searchParams.get('portal');
+  const requestedPortalLabel = requestedPortal ? PORTAL_LABELS[requestedPortal] : undefined;
+  const isAdminSignIn = requestedPortal === 'PLATFORM_ADMIN';
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
@@ -22,6 +34,10 @@ export default function Login() {
         identifier: email,
         password,
       });
+      if (requestedPortalLabel && res.data.user.role !== requestedPortal) {
+        setError(`This account does not have access to the ${requestedPortalLabel}. Sign in with an account for that portal.`);
+        return;
+      }
       login(res.data.accessToken, res.data.user);
       navigate(ROLE_HOME[res.data.user.role] || '/');
     } catch (err: any) {
@@ -39,9 +55,11 @@ export default function Login() {
           <div className="w-12 h-12 rounded-2xl bg-brand-600 text-white flex items-center justify-center mx-auto shadow-md shadow-brand-500/20 mb-4">
             <HeartHandshake className="w-6 h-6" />
           </div>
-          <h1 className="text-2xl font-extrabold text-brand-900">Welcome Back</h1>
+          <h1 className="text-2xl font-extrabold text-brand-900">
+            {requestedPortalLabel ? `Sign in to ${requestedPortalLabel}` : 'Welcome Back'}
+          </h1>
           <p className="text-sm text-emerald-800 mt-1">
-            Sign in to continue rescuing food.
+            {requestedPortalLabel ? 'Use an account authorized for this portal.' : 'Sign in to continue rescuing food.'}
           </p>
         </div>
 
@@ -86,12 +104,22 @@ export default function Login() {
           </button>
         </form>
 
-        <p className="text-center text-xs text-slate-500">
-          Don&apos;t have an account?{' '}
-          <Link to="/register" className="text-brand-600 font-semibold hover:underline">
-            Register
-          </Link>
-        </p>
+        {!isAdminSignIn && (
+          <p className="text-center text-xs text-slate-500">
+            Don&apos;t have an account?{' '}
+            <Link to="/register" className="text-brand-600 font-semibold hover:underline">
+              Register
+            </Link>
+          </p>
+        )}
+        {!isAdminSignIn && (
+          <p className="text-center text-xs text-slate-500">
+            Having trouble signing in?{' '}
+            <Link to="/password-reset" className="text-brand-600 font-semibold hover:underline">
+              Request a password reset
+            </Link>
+          </p>
+        )}
       </div>
     </div>
   );

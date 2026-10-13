@@ -5,10 +5,14 @@ function makeService(delivery?: any) {
   const prisma = {
     delivery: {
       findUnique: jest.fn().mockResolvedValue(delivery ?? null),
+      findMany: jest.fn().mockResolvedValue([]),
       update: jest.fn().mockResolvedValue({ ...delivery, status: 'UPDATED' }),
     },
     donation: { update: jest.fn().mockResolvedValue({}) },
     notification: { create: jest.fn().mockResolvedValue({}) },
+    volunteerProfile: {
+      findUnique: jest.fn().mockResolvedValue({ verificationStatus: 'VERIFIED' }),
+    },
     deliveryVolunteer: { findUnique: jest.fn(), update: jest.fn() },
     proofOfDelivery: { create: jest.fn().mockResolvedValue({ id: 'proof-1' }) },
   };
@@ -79,6 +83,14 @@ describe('DeliveryService.updateStatus', () => {
     });
 
     expect(prisma.delivery.update).toHaveBeenCalled();
+  });
+
+  it('blocks a pending volunteer from browsing delivery tasks', async () => {
+    const { service, prisma } = makeService(inTransitDelivery);
+    prisma.volunteerProfile.findUnique.mockResolvedValue({ verificationStatus: 'PENDING' });
+
+    await expect(service.assertCanBrowseTasks('vol-user-1')).rejects.toBeInstanceOf(ForbiddenException);
+    expect(prisma.delivery.findMany).not.toHaveBeenCalled();
   });
 });
 

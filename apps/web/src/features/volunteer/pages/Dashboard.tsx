@@ -28,20 +28,21 @@ export default function VolunteerDashboard() {
     tasks: any[];
   }>(
     async () => {
-      const [profRes, taskRes] = await Promise.all([
-        apiClient.get('/volunteers/profile'),
-        apiClient.get('/deliveries/my-tasks'),
-      ]);
-      return { profile: profRes.data, tasks: taskRes.data || [] };
+      const profile = (await apiClient.get('/volunteers/profile')).data;
+      const tasks = profile.verificationStatus === 'VERIFIED'
+        ? (await apiClient.get('/deliveries/my-tasks')).data || []
+        : [];
+      return { profile, tasks };
     },
   );
   const profile = data?.profile ?? null;
   const tasks = data?.tasks ?? [];
-  const [isAvailable, setIsAvailable] = useState(true);
+  const isVerified = profile?.verificationStatus === 'VERIFIED';
+  const [isAvailable, setIsAvailable] = useState(false);
 
   // Keep the availability toggle aligned with whichever profile loaded.
   React.useEffect(() => {
-    if (profile) setIsAvailable(profile.isAvailable ?? true);
+    if (profile) setIsAvailable(profile.isAvailable ?? false);
   }, [profile]);
 
   const toggleAvailability = async () => {
@@ -101,31 +102,56 @@ export default function VolunteerDashboard() {
         <div>
           <div className="flex items-center gap-2">
             <span className="text-xs uppercase font-bold text-amber-600 tracking-wider">Volunteer Courier Hub</span>
-            <StatusBadge status={profile?.verificationStatus || 'VERIFIED'} size="sm" />
+            {profile && <StatusBadge status={profile.verificationStatus} size="sm" />}
           </div>
           <h1 className="text-2xl sm:text-3xl font-bold text-slate-900 mt-1">
             {profile?.user?.name || 'Volunteer'}
           </h1>
           <p className="text-sm text-slate-500">
-            Vehicle: <strong>{profile?.vehicleType || 'VAN'}</strong> • Transporting surplus food from donors to recipient shelters.
+            {isVerified
+              ? <>Vehicle: <strong>{profile?.vehicleType || 'Not provided'}</strong> • Transporting surplus food from donors to recipient shelters.</>
+              : profile
+                ? 'Your application details are under review.'
+                : 'Volunteer profile information could not be loaded.'}
           </p>
         </div>
 
         {/* Availability Toggle */}
-        <button
-          onClick={toggleAvailability}
-          className={`px-4 py-2 rounded-xl text-xs font-bold border transition flex items-center gap-2 ${
-            isAvailable
-              ? 'bg-emerald-600 text-white border-emerald-700 shadow-sm'
-              : 'bg-slate-200 text-slate-700 border-slate-300'
-          }`}
-        >
-          <span className={`w-2 h-2 rounded-full ${isAvailable ? 'bg-white animate-pulse' : 'bg-slate-500'}`} />
-          {isAvailable ? 'Status: Available for Pickups' : 'Status: Offline / Unavailable'}
-        </button>
+        {isVerified && (
+          <button
+            onClick={toggleAvailability}
+            className={`px-4 py-2 rounded-xl text-xs font-bold border transition flex items-center gap-2 ${
+              isAvailable
+                ? 'bg-emerald-600 text-white border-emerald-700 shadow-sm'
+                : 'bg-slate-200 text-slate-700 border-slate-300'
+            }`}
+          >
+            <span className={`w-2 h-2 rounded-full ${isAvailable ? 'bg-white animate-pulse' : 'bg-slate-500'}`} />
+            {isAvailable ? 'Status: Available for Pickups' : 'Status: Offline / Unavailable'}
+          </button>
+        )}
       </div>
 
       {/* KPI Stats */}
+      {profile && !isVerified ? (
+        <section className="bg-amber-50 border border-amber-200 rounded-2xl p-6 space-y-2">
+          <h2 className="font-bold text-amber-950">
+            {profile?.verificationStatus === 'REJECTED' ? 'Application not approved' : 'Application awaiting NGO review'}
+          </h2>
+          <p className="text-sm text-amber-900">
+            {profile?.verificationStatus === 'REJECTED'
+              ? 'Your application was not approved. Contact the NGO if you need more information.'
+              : 'Your account is created, but delivery tasks and pickup availability remain disabled until the NGO approves your application.'}
+          </p>
+          {profile?.identificationInfo && (
+            <p className="text-xs text-amber-900">Identity information submitted: {profile.identificationInfo}</p>
+          )}
+          <p className="text-xs text-amber-900">
+            Vehicle: {profile?.hasVehicle ? [profile.vehicleType, profile.vehicleCapacity].filter(Boolean).join(' · ') || 'Details not provided' : 'No vehicle'}
+          </p>
+        </section>
+      ) : isVerified ? (
+      <>
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-5">
         <StatCard
           title="Active Assignments"
@@ -143,8 +169,8 @@ export default function VolunteerDashboard() {
         />
         <StatCard
           title="Vehicle Type"
-          value={profile?.vehicleType || 'VAN'}
-          subtitle={`Capacity: ${profile?.vehicleCapacity || '500 kg'}`}
+          value={profile?.vehicleType || 'Not provided'}
+          subtitle={`Capacity: ${profile?.vehicleCapacity || 'Not provided'}`}
           color="brand"
           icon={<ShieldCheck className="w-5 h-5" />}
         />
@@ -173,7 +199,7 @@ export default function VolunteerDashboard() {
                   <div>
                     <div className="flex items-center gap-2">
                       <h3 className="font-bold text-base text-slate-900">
-                        Delivery to {task.organisation?.name || 'Sunshine Children’s Home'}
+                        Delivery to {task.organisation?.name || 'Recipient not provided'}
                       </h3>
                       <StatusBadge status={task.status} size="sm" />
                     </div>
@@ -247,6 +273,8 @@ export default function VolunteerDashboard() {
           )}
         </div>
       </div>
+      </>
+      ) : null}
 
       {/* Proof of Delivery (POD) Modal */}
       <Modal

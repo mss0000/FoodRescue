@@ -19,6 +19,13 @@ A centralized food rescue and redistribution web platform designed to eliminate 
    - **Public Marketplace**: Search and reserve free or low-cost surplus portions with unique pickup claim codes before expiration.
    - **Platform Admin**: User management (suspending an account is confirmed first, and the API refuses to suspend your own account or the last active administrator, so the platform cannot be locked out), verification approvals, system audit logs, and complaint resolution.
 
+   Each role-specific portal checks the signed-in user's role before rendering its
+   contents. Users without the required role see a portal-specific sign-in link.
+   Volunteer accounts are created through a separate application form and remain
+   unavailable for pickup tasks until the NGO approves them in the Volunteer
+   Applications page. Vehicle and identity details come from the application,
+   not dashboard defaults.
+
 3. **Smart Need-Based Allocation Engine**:
    - Multi-criteria rule-based algorithm ranking recipient organisations by:
      - Expiry urgency window (+35 pts)
@@ -126,6 +133,20 @@ real records, so they can never be impersonated by a demo shortcut.
 
 The panel validates the role after authentication and refuses non-admin accounts
 rather than silently dropping them into the normal portal.
+
+The live admin directory covers accounts across all stakeholder roles and exposes
+their associated profile details and recorded operational activity. Admins can edit
+account/profile details, approve or reject organisation and volunteer verification,
+activate or suspend accounts, and permanently delete accounts when they have no
+dependent rescue or complaint records. The last platform administrator and the
+signed-in administrator cannot be deleted; deleting an account with retained
+business records is refused so the rescue history remains intact.
+
+Passwords are stored as one-way hashes and are never viewable by administrators.
+Public users can request help from `/password-reset`; an admin reviews the request,
+issues a one-time code that expires after 30 minutes, and must share it through a
+verified private channel after independently verifying the user's identity. Reset requests, issuance, and completion are recorded in
+the audit trail; the code and password are not logged or stored in plaintext.
 
 > **Enabling the demo switcher**
 > Demo sign-in needs demo auth switched on for both apps:

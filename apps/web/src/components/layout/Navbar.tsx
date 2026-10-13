@@ -74,6 +74,7 @@ export const Navbar: React.FC = () => {
       .replace('_', ' ')
       .toLowerCase()
       .replace(/^\w/, (c) => c.toUpperCase());
+  const displayName = user?.role === 'PLATFORM_ADMIN' ? 'Admin' : user?.name;
 
   const roleBadgeColors: Record<string, string> = {
     DONOR: 'bg-orange-100 text-orange-800',
@@ -184,10 +185,12 @@ export const Navbar: React.FC = () => {
                   className="flex items-center gap-2 px-3 py-1.5 rounded-xl hover:bg-slate-100 transition"
                 >
                   <div className="w-7 h-7 rounded-full bg-brand-600 text-white text-xs font-bold flex items-center justify-center shrink-0">
-                    {user.name.charAt(0).toUpperCase()}
+                    {(displayName || '').charAt(0).toUpperCase()}
                   </div>
                   <div className="hidden sm:block text-left">
-                    <span className="text-xs font-semibold text-slate-900 block leading-tight">{user.name.split(' ')[0]}</span>
+                    <span className="text-xs font-semibold text-slate-900 block leading-tight">
+                      {displayName?.split(' ')[0]}
+                    </span>
                     <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded-full ${roleBadgeColors[user.role] || 'bg-slate-100 text-slate-600'}`}>
                       {roleLabel(user.role)}
                     </span>
@@ -199,7 +202,7 @@ export const Navbar: React.FC = () => {
                   <div className="absolute right-0 mt-2 w-56 bg-white rounded-2xl shadow-xl border border-slate-200 py-2 z-50">
                     {/* User info header */}
                     <div className="px-4 py-3 border-b border-slate-100">
-                      <p className="text-sm font-bold text-slate-900 truncate">{user.name}</p>
+                      <p className="text-sm font-bold text-slate-900 truncate">{displayName}</p>
                       <p className="text-xs text-slate-400 truncate">{user.email}</p>
                       <span className={`mt-1 inline-block text-[10px] font-bold px-2 py-0.5 rounded-full ${roleBadgeColors[user.role] || 'bg-slate-100 text-slate-600'}`}>
                         {roleLabel(user.role)}

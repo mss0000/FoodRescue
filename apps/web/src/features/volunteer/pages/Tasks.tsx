@@ -6,10 +6,17 @@ import { StatusBadge } from '../../../components/ui/StatusBadge';
 import { ArrowLeft, Truck, CheckCircle2 } from 'lucide-react';
 
 export default function VolunteerTasks() {
-  const { data, loading, error: loadError } = useApiData<any[]>(
-    async () => (await apiClient.get('/deliveries/available')).data || [],
+  const { data, loading, error: loadError } = useApiData<{ profile: any; tasks: any[] }>(
+    async () => {
+      const profile = (await apiClient.get('/volunteers/profile')).data;
+      const tasks = profile.verificationStatus === 'VERIFIED'
+        ? (await apiClient.get('/deliveries/available')).data || []
+        : [];
+      return { profile, tasks };
+    },
   );
-  const availableTasks = data || [];
+  const availableTasks = data?.tasks || [];
+  const isVerified = data?.profile.verificationStatus === 'VERIFIED';
 
   return (
     <div className="space-y-6">
@@ -30,6 +37,16 @@ export default function VolunteerTasks() {
         </p>
       )}
 
+      {!loading && data && !isVerified ? (
+        <div className="bg-amber-50 border border-amber-200 rounded-2xl p-6">
+          <h2 className="font-bold text-amber-950">
+            {data?.profile.verificationStatus === 'REJECTED' ? 'Application not approved' : 'Application awaiting NGO review'}
+          </h2>
+          <p className="text-sm text-amber-900 mt-1">
+            Available delivery tasks will appear after the NGO approves your volunteer application.
+          </p>
+        </div>
+      ) : (
       <div className="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
         <div className="divide-y divide-slate-100">
           {availableTasks.length === 0 ? (
@@ -67,6 +84,7 @@ export default function VolunteerTasks() {
           )}
         </div>
       </div>
+      )}
     </div>
   );
 }

@@ -22,11 +22,15 @@ export class LogisticsController {
   }
 
   @Get('available')
-  listAvailable() {
-    return this.deliveryService.listAvailableForVolunteers();
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.VOLUNTEER)
+  listAvailable(@CurrentUser() user: any) {
+    const userId = user.userId || user.id;
+    return this.deliveryService.assertCanBrowseTasks(userId);
   }
 
-  @UseGuards(JwtAuthGuard)
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.VOLUNTEER)
   @Get('my-tasks')
   listMyTasks(@CurrentUser() user: any) {
     return this.deliveryService.listForVolunteer(user.id || user.userId);
