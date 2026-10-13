@@ -1,21 +1,16 @@
-import React, { useEffect, useState } from 'react';
+import React from 'react';
 import { Link } from 'react-router-dom';
 import { donationService } from '../../../services/donation.service';
+import { useApiData } from '../../../hooks/useApiData';
 import { StatusBadge } from '../../../components/ui/StatusBadge';
 import { ArrowLeft, ArrowRight, PlusCircle, Search } from 'lucide-react';
 
 export default function Donations() {
-  const [donations, setDonations] = useState<any[]>([]);
-  const [filter, setFilter] = useState('');
-  const [loading, setLoading] = useState(true);
-
-  useEffect(() => {
-    donationService
-      .listMine()
-      .then((data) => setDonations(data || []))
-      .catch(() => setDonations([]))
-      .finally(() => setLoading(false));
-  }, []);
+  const { data, loading } = useApiData<any[]>(
+    async () => (await donationService.listMine()) || [],
+  );
+  const donations = data || [];
+  const [filter, setFilter] = React.useState('');
 
   const filtered = donations.filter((d) =>
     d.foodName?.toLowerCase().includes(filter.toLowerCase()) ||

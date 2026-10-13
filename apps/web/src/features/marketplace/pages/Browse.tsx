@@ -1,90 +1,45 @@
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { apiClient } from '../../../services/api-client';
+import { useApiData } from '../../../hooks/useApiData';
 import { StatusBadge } from '../../../components/ui/StatusBadge';
 import { Modal } from '../../../components/ui/Modal';
-import { 
-  ShoppingBag, 
-  MapPin, 
-  Clock, 
-  CheckCircle2, 
-  Search, 
-  Filter, 
-  Tag, 
+import {
+  ShoppingBag,
+  MapPin,
+  Clock,
+  CheckCircle2,
+  Search,
+  Filter,
+  Tag,
   Heart,
   QrCode
 } from 'lucide-react';
 
 export default function Browse() {
-  const [listings, setListings] = useState<any[]>([]);
-  const [filterMode, setFilterMode] = useState<string>('ALL');
-  const [searchTerm, setSearchTerm] = useState('');
-  const [selectedListing, setSelectedListing] = useState<any>(null);
-  const [claimQty, setClaimQty] = useState(1);
-  const [isClaimModalOpen, setIsClaimModalOpen] = useState(false);
-  const [confirmedClaim, setConfirmedClaim] = useState<any>(null);
-  const [submitting, setSubmitting] = useState(false);
-  const [myClaims, setMyClaims] = useState<any[]>([]);
-  const [activeTab, setActiveTab] = useState<'BROWSE' | 'MY_CLAIMS'>('BROWSE');
-  const [loading, setLoading] = useState(true);
+  const [filterMode, setFilterMode] = React.useState<string>('ALL');
+  const [searchTerm, setSearchTerm] = React.useState('');
+  const [selectedListing, setSelectedListing] = React.useState<any>(null);
+  const [claimQty, setClaimQty] = React.useState(1);
+  const [isClaimModalOpen, setIsClaimModalOpen] = React.useState(false);
+  const [confirmedClaim, setConfirmedClaim] = React.useState<any>(null);
+  const [submitting, setSubmitting] = React.useState(false);
+  const [activeTab, setActiveTab] = React.useState<'BROWSE' | 'MY_CLAIMS'>('BROWSE');
 
-  useEffect(() => {
-    fetchListings();
-    fetchMyClaims();
-  }, []);
-
-  const fetchListings = async () => {
-    setLoading(true);
-    try {
-      const res = await apiClient.get('/public-listings');
-      setListings(res.data || []);
-    } catch {
-      // Mock fallback
-      setListings([
-        {
-          id: 'seed-listing-1',
-          title: 'Prepared Vegetarian Meals (Rice & Curry)',
-          category: 'COOKED_MEALS',
-          mode: 'FREE',
-          pricePerUnit: 0,
-          quantityAvailable: 15,
-          totalQuantity: 20,
-          unit: 'MEALS',
-          status: 'ACTIVE',
-          availableUntil: new Date(Date.now() + 7200000).toISOString(),
-          pickupAddress: 'Hope Central NGO Redistribution Hub, 100ft Road',
-          pickupInstructions: 'Bring clean insulated container. Show your reservation claim code.',
-          description: 'Nutritious hot vegetarian meals prepared under hygienic certified kitchen protocols.',
-        },
-        {
-          id: 'seed-listing-2',
-          title: 'Artisan Whole Wheat Bread & Baguettes',
-          category: 'BAKERY',
-          mode: 'LOW_COST',
-          pricePerUnit: 25,
-          quantityAvailable: 12,
-          totalQuantity: 15,
-          unit: 'LOAVES',
-          status: 'ACTIVE',
-          availableUntil: new Date(Date.now() + 14400000).toISOString(),
-          pickupAddress: 'Artisan Bakery Depot, Indiranagar',
-          pickupInstructions: 'Pick up at side counter between 4 PM and 8 PM.',
-          description: 'Freshly baked artisanal sourdough and whole-wheat loaves at 75% subsidized cost.',
-        }
-      ]);
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const fetchMyClaims = async () => {
-    try {
-      const res = await apiClient.get('/public-claims/my-claims');
-      setMyClaims(res.data || []);
-    } catch {
-      setMyClaims([]);
-    }
-  };
+  const { data, loading, reload } = useApiData<{ listings: any[]; claims: any[] }>(
+    async () => {
+      // Claims are only readable when signed in; anonymous browsing still works.
+      let claims: any[] = [];
+      try {
+        claims = (await apiClient.get('/public-claims/my-claims')).data || [];
+      } catch {
+        claims = [];
+      }
+      return { listings: (await apiClient.get('/public-listings')).data || [], claims };
+    },
+  );
+  const listings = data?.listings ?? [];
+  const myClaims = data?.claims ?? [];
 
   const handleClaim = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -95,12 +50,13 @@ export default function Browse() {
         quantity: Number(claimQty),
       });
       setConfirmedClaim(res.data);
-      fetchListings();
-      fetchMyClaims();
-    } catch (err: any) {
-      alert(err?.response?.data?.message || 'Failed to claim surplus');
-    } finally {
+      reload();
       setSubmitting(false);
+      return;
+    } catch (err: any) {
+      alert(err?.response?.data?.message || 'Could not reserve this surplus.');
+      setSubmitting(false);
+      return;
     }
   };
 

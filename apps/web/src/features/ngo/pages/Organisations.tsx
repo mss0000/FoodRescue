@@ -1,73 +1,26 @@
-import React, { useEffect, useState } from 'react';
+import React from 'react';
 import { Link } from 'react-router-dom';
 import { apiClient } from '../../../services/api-client';
+import { useApiData } from '../../../hooks/useApiData';
 import { StatusBadge } from '../../../components/ui/StatusBadge';
 import { ArrowLeft, Building2, CheckCircle2, XCircle, Users, MapPin } from 'lucide-react';
 
 export default function NgoOrganisations() {
-  const [organisations, setOrganisations] = useState<any[]>([]);
-  const [loading, setLoading] = useState(true);
-
-  useEffect(() => {
-    fetchOrganisations();
-  }, []);
-
-  const fetchOrganisations = async () => {
-    setLoading(true);
-    try {
-      const res = await apiClient.get('/organisations');
-      setOrganisations(res.data || []);
-    } catch {
-      // Fallback demo data
-      setOrganisations([
-        {
-          id: 'seed-org-1',
-          name: "Sunshine Children's Home",
-          orgType: 'ORPHANAGE',
-          contactPerson: 'Sister Mary Teresa',
-          phone: '+91 94444 33333',
-          address: '42 Orchard Road, Bangalore',
-          capacity: 65,
-          verificationStatus: 'APPROVED',
-          beneficiaryGroups: [{ name: 'Orphaned & destitute children', numberOfPeople: 65 }],
-        },
-        {
-          id: 'seed-org-2',
-          name: 'Hope Community Shelter',
-          orgType: 'SHELTER',
-          contactPerson: 'David Kumar',
-          phone: '+91 93333 22222',
-          address: '88 Station View, Bangalore',
-          capacity: 80,
-          verificationStatus: 'APPROVED',
-          beneficiaryGroups: [{ name: 'Homeless adults & migrant laborers', numberOfPeople: 80 }],
-        },
-        {
-          id: 'seed-org-3',
-          name: 'Elderly Care Trust',
-          orgType: 'OLD_AGE_HOME',
-          contactPerson: 'Dr. Ramesh Rao',
-          phone: '+91 92222 11111',
-          address: '15 Peace Valley, Bangalore',
-          capacity: 40,
-          verificationStatus: 'PENDING',
-          beneficiaryGroups: [{ name: 'Senior residents', numberOfPeople: 40 }],
-        }
-      ]);
-    } finally {
-      setLoading(false);
-    }
-  };
+  const { data, setData, reload } = useApiData<any[]>(
+    async () => (await apiClient.get('/organisations')).data || [],
+  );
+  const organisations = data || [];
 
   const handleVerify = async (id: string, status: 'APPROVED' | 'REJECTED') => {
     try {
       await apiClient.patch(`/organisations/${id}/verify`, { status });
-      setOrganisations((prev) =>
-        prev.map((o) => (o.id === id ? { ...o, verificationStatus: status } : o))
-      );
     } catch (err: any) {
       alert(err?.response?.data?.message || 'Verification update failed');
+      return;
     }
+    setData((prev: any[] | null) =>
+      (prev || []).map((o) => (o.id === id ? { ...o, verificationStatus: status } : o)),
+    );
   };
 
   return (
@@ -89,7 +42,7 @@ export default function NgoOrganisations() {
           <span className="text-xs font-bold uppercase tracking-wider text-slate-700">
             Registered Organisations ({organisations.length})
           </span>
-          <button onClick={fetchOrganisations} className="text-xs text-emerald-600 font-semibold hover:underline">
+          <button onClick={reload} className="text-xs text-emerald-600 font-semibold hover:underline">
             Refresh List
           </button>
         </div>

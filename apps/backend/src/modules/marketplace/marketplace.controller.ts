@@ -6,6 +6,7 @@ import { RolesGuard } from '../../common/guards/roles.guard';
 import { Roles } from '../../common/decorators/roles.decorator';
 import { UserRole } from '../../common/enums';
 import { MarketplaceService } from './marketplace.service';
+import { PublishListingDto } from './dto/publish-listing.dto';
 
 @Controller('public-listings')
 export class MarketplaceController {
@@ -30,8 +31,10 @@ export class MarketplaceController {
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles(UserRole.CENTRAL_NGO, UserRole.PLATFORM_ADMIN)
   @Post()
-  publish(@Body() body: any) {
-    return this.marketplaceService.publish(body.ngoId || 'seed-central-ngo', body);
+  publish(@Body() body: PublishListingDto, @CurrentUser() user: any) {
+    // The publisher is passed through so the "new listing" broadcast can exclude
+    // them instead of notifying the author about their own action.
+    return this.marketplaceService.publish('seed-central-ngo', body, user?.id || user?.userId);
   }
 
   @UseGuards(JwtAuthGuard, RolesGuard)

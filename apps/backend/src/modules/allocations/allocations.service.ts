@@ -27,11 +27,16 @@ export class AllocationsService {
     });
     if (!item) throw new NotFoundException('Inventory item not found');
 
-    // Reserve quantity atomically from inventory
-    await this.inventoryService.reserveForAllocation(dto.inventoryItemId, Number(dto.quantity));
-
-    // Create allocation & associated delivery in a single transaction
+    // Reserve quantity AND create the allocation/delivery in ONE transaction:
+    // previously the reservation committed on its own, so any later failure left
+    // inventory reserved with no matching allocation (stock leak).
     return this.prisma.$transaction(async (tx) => {
+      await this.inventoryService.reserveForAllocation(
+        dto.inventoryItemId,
+        Number(dto.quantity),
+        tx,
+      );
+
       const allocation = await tx.foodAllocation.create({
         data: {
           inventoryItemId: dto.inventoryItemId,

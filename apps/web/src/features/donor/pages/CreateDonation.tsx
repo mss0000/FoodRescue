@@ -50,13 +50,8 @@ export default function CreateDonation() {
         ...prev,
         images: [...prev.images, res.data.url],
       }));
-    } catch {
-      // Fallback placeholder image for demo
-      const demoImg = 'https://images.unsplash.com/photo-1546069901-ba9599a7e63c?auto=format&fit=crop&w=600&q=80';
-      setForm((prev) => ({
-        ...prev,
-        images: [...prev.images, demoImg],
-      }));
+    } catch (err: any) {
+      setError(err?.response?.data?.message || 'Could not upload the photo. Please try again.');
     } finally {
       setUploading(false);
     }

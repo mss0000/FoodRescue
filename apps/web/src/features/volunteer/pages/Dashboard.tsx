@@ -1,97 +1,76 @@
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { useAuth } from '../../../app/auth-context';
 import { apiClient } from '../../../services/api-client';
+import { useApiData } from '../../../hooks/useApiData';
 import { StatCard } from '../../../components/ui/StatCard';
 import { StatusBadge } from '../../../components/ui/StatusBadge';
 import { Modal } from '../../../components/ui/Modal';
-import { 
-  Truck, 
-  MapPin, 
-  CheckCircle2, 
-  Clock, 
-  Upload, 
-  ShieldCheck, 
+import {
+  Truck,
+  MapPin,
+  CheckCircle2,
+  Clock,
+  Upload,
+  ShieldCheck,
   ArrowRight,
   FileCheck
 } from 'lucide-react';
 
 export default function VolunteerDashboard() {
-  const { demoMode } = useAuth();
-  const [profile, setProfile] = useState<any>(null);
-  const [isAvailable, setIsAvailable] = useState(true);
-  const [tasks, setTasks] = useState<any[]>([]);
   const [selectedTask, setSelectedTask] = useState<any>(null);
   const [isPodModalOpen, setIsPodModalOpen] = useState(false);
   const [podFileUrl, setPodFileUrl] = useState('');
   const [podNotes, setPodNotes] = useState('');
   const [signatureName, setSignatureName] = useState('');
-  const [loading, setLoading] = useState(true);
-  const [loadError, setLoadError] = useState('');
 
-  useEffect(() => {
-    fetchVolunteerData();
-  }, [demoMode]);
+  const { data, loading, error: loadError, setData } = useApiData<{
+    profile: any;
+    tasks: any[];
+  }>(
+    async () => {
+      const profile = (await apiClient.get('/volunteers/profile')).data;
+      const tasks = profile.verificationStatus === 'VERIFIED'
+        ? (await apiClient.get('/deliveries/my-tasks')).data || []
+        : [];
+      return { profile, tasks };
+    },
+  );
+  const profile = data?.profile ?? null;
+  const tasks = data?.tasks ?? [];
+  const isVerified = profile?.verificationStatus === 'VERIFIED';
+  const [isAvailable, setIsAvailable] = useState(false);
 
-  const fetchVolunteerData = async () => {
-    setLoading(true);
-    setLoadError('');
-    try {
-      const [profRes, taskRes] = await Promise.all([
-        apiClient.get('/volunteers/profile'),
-        apiClient.get('/deliveries/my-tasks'),
-      ]);
-      setProfile(profRes.data);
-      setIsAvailable(profRes.data.isAvailable ?? true);
-      setTasks(taskRes.data || []);
-    } catch (error) {
-      if (demoMode) {
-        setProfile({
-          user: { name: 'Alex Rivera', phone: '+91 98888 77777' },
-          vehicleType: 'VAN',
-          vehicleCapacity: '500 kg',
-          verificationStatus: 'VERIFIED',
-        });
-        setIsAvailable(true);
-        setTasks([
-          {
-            id: 'seed-delivery-1',
-            pickupAddress: 'Tech Park Cafe, Block 4, Whitefield',
-            deliveryAddress: "Sunshine Children's Home, MG Road",
-            quantityDispatched: 45,
-            status: 'IN_TRANSIT',
-            organisation: { name: "Sunshine Children's Home" },
-          }
-        ]);
-        return;
-      }
-
-      setProfile(null);
-      setTasks([]);
-      setLoadError('Could not load your volunteer dashboard. Check your connection and try again.');
-      console.error('Failed to load volunteer dashboard data', error);
-    } finally {
-      setLoading(false);
-    }
-  };
+  // Keep the availability toggle aligned with whichever profile loaded.
+  React.useEffect(() => {
+    if (profile) setIsAvailable(profile.isAvailable ?? false);
+  }, [profile]);
 
   const toggleAvailability = async () => {
     const next = !isAvailable;
     try {
       await apiClient.patch('/volunteers/availability', { isAvailable: next });
-      setIsAvailable(next);
     } catch (err: any) {
       alert(err?.response?.data?.message || 'Failed to update availability');
+      return;
     }
+    setIsAvailable(next);
   };
 
   const handleUpdateStatus = async (deliveryId: string, status: string) => {
     try {
       await apiClient.patch(`/deliveries/${deliveryId}/status`, { status });
-      fetchVolunteerData();
     } catch (err: any) {
       alert(err?.response?.data?.message || 'Status update failed');
+      return;
     }
+    setData((prev: any) =>
+      prev
+        ? {
+            ...prev,
+            tasks: prev.tasks.map((t: any) => (t.id === deliveryId ? { ...t, status } : t)),
+          }
+        : prev,
+    );
   };
 
   const handleUploadPod = async (e: React.FormEvent) => {
@@ -99,15 +78,15 @@ export default function VolunteerDashboard() {
     if (!selectedTask) return;
     try {
       await apiClient.post(`/deliveries/${selectedTask.id}/proof`, {
-        fileUrl: podFileUrl || 'https://images.unsplash.com/photo-1593113598332-cd288d649433?auto=format&fit=crop&w=600&q=80',
+        fileUrl: podFileUrl,
         notes: podNotes,
-        signatureName: signatureName || 'Sister Mary Teresa (Shelter Supervisor)',
+        signatureName,
       });
-      setIsPodModalOpen(false);
-      fetchVolunteerData();
     } catch (err: any) {
       alert(err?.response?.data?.message || 'Proof submission failed');
+      return;
     }
+    setIsPodModalOpen(false);
   };
 
   return (
@@ -123,31 +102,56 @@ export default function VolunteerDashboard() {
         <div>
           <div className="flex items-center gap-2">
             <span className="text-xs uppercase font-bold text-amber-600 tracking-wider">Volunteer Courier Hub</span>
-            <StatusBadge status={profile?.verificationStatus || 'VERIFIED'} size="sm" />
+            {profile && <StatusBadge status={profile.verificationStatus} size="sm" />}
           </div>
           <h1 className="text-2xl sm:text-3xl font-bold text-slate-900 mt-1">
-            {profile?.user?.name || 'Alex Rivera'}
+            {profile?.user?.name || 'Volunteer'}
           </h1>
           <p className="text-sm text-slate-500">
-            Vehicle: <strong>{profile?.vehicleType || 'VAN'}</strong> • Transporting surplus food from donors to recipient shelters.
+            {isVerified
+              ? <>Vehicle: <strong>{profile?.vehicleType || 'Not provided'}</strong> • Transporting surplus food from donors to recipient shelters.</>
+              : profile
+                ? 'Your application details are under review.'
+                : 'Volunteer profile information could not be loaded.'}
           </p>
         </div>
 
         {/* Availability Toggle */}
-        <button
-          onClick={toggleAvailability}
-          className={`px-4 py-2 rounded-xl text-xs font-bold border transition flex items-center gap-2 ${
-            isAvailable
-              ? 'bg-emerald-600 text-white border-emerald-700 shadow-sm'
-              : 'bg-slate-200 text-slate-700 border-slate-300'
-          }`}
-        >
-          <span className={`w-2 h-2 rounded-full ${isAvailable ? 'bg-white animate-pulse' : 'bg-slate-500'}`} />
-          {isAvailable ? 'Status: Available for Pickups' : 'Status: Offline / Unavailable'}
-        </button>
+        {isVerified && (
+          <button
+            onClick={toggleAvailability}
+            className={`px-4 py-2 rounded-xl text-xs font-bold border transition flex items-center gap-2 ${
+              isAvailable
+                ? 'bg-emerald-600 text-white border-emerald-700 shadow-sm'
+                : 'bg-slate-200 text-slate-700 border-slate-300'
+            }`}
+          >
+            <span className={`w-2 h-2 rounded-full ${isAvailable ? 'bg-white animate-pulse' : 'bg-slate-500'}`} />
+            {isAvailable ? 'Status: Available for Pickups' : 'Status: Offline / Unavailable'}
+          </button>
+        )}
       </div>
 
       {/* KPI Stats */}
+      {profile && !isVerified ? (
+        <section className="bg-amber-50 border border-amber-200 rounded-2xl p-6 space-y-2">
+          <h2 className="font-bold text-amber-950">
+            {profile?.verificationStatus === 'REJECTED' ? 'Application not approved' : 'Application awaiting NGO review'}
+          </h2>
+          <p className="text-sm text-amber-900">
+            {profile?.verificationStatus === 'REJECTED'
+              ? 'Your application was not approved. Contact the NGO if you need more information.'
+              : 'Your account is created, but delivery tasks and pickup availability remain disabled until the NGO approves your application.'}
+          </p>
+          {profile?.identificationInfo && (
+            <p className="text-xs text-amber-900">Identity information submitted: {profile.identificationInfo}</p>
+          )}
+          <p className="text-xs text-amber-900">
+            Vehicle: {profile?.hasVehicle ? [profile.vehicleType, profile.vehicleCapacity].filter(Boolean).join(' · ') || 'Details not provided' : 'No vehicle'}
+          </p>
+        </section>
+      ) : isVerified ? (
+      <>
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-5">
         <StatCard
           title="Active Assignments"
@@ -165,8 +169,8 @@ export default function VolunteerDashboard() {
         />
         <StatCard
           title="Vehicle Type"
-          value={profile?.vehicleType || 'VAN'}
-          subtitle={`Capacity: ${profile?.vehicleCapacity || '500 kg'}`}
+          value={profile?.vehicleType || 'Not provided'}
+          subtitle={`Capacity: ${profile?.vehicleCapacity || 'Not provided'}`}
           color="brand"
           icon={<ShieldCheck className="w-5 h-5" />}
         />
@@ -195,7 +199,7 @@ export default function VolunteerDashboard() {
                   <div>
                     <div className="flex items-center gap-2">
                       <h3 className="font-bold text-base text-slate-900">
-                        Delivery to {task.organisation?.name || 'Sunshine Children’s Home'}
+                        Delivery to {task.organisation?.name || 'Recipient not provided'}
                       </h3>
                       <StatusBadge status={task.status} size="sm" />
                     </div>
@@ -269,6 +273,8 @@ export default function VolunteerDashboard() {
           )}
         </div>
       </div>
+      </>
+      ) : null}
 
       {/* Proof of Delivery (POD) Modal */}
       <Modal

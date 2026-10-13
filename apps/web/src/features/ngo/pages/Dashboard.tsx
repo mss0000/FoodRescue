@@ -1,7 +1,7 @@
-import React, { useEffect, useState } from 'react';
+import React from 'react';
 import { Link } from 'react-router-dom';
-import { useAuth } from '../../../app/auth-context';
 import { apiClient } from '../../../services/api-client';
+import { useApiData } from '../../../hooks/useApiData';
 import { StatCard } from '../../../components/ui/StatCard';
 import { StatusBadge } from '../../../components/ui/StatusBadge';
 import { 
@@ -19,74 +19,32 @@ import {
 } from 'lucide-react';
 
 export default function NgoDashboard() {
-  const { demoMode } = useAuth();
-  const [summary, setSummary] = useState<any>(null);
-  const [expiringItems, setExpiringItems] = useState<any[]>([]);
-  const [pendingDonations, setPendingDonations] = useState<any[]>([]);
-  const [loadError, setLoadError] = useState('');
-
-  useEffect(() => {
-    fetchNgoData();
-  }, [demoMode]);
-
-  const fetchNgoData = async () => {
-    setLoadError('');
-    try {
+  const { data, loading, error: loadError } = useApiData<{
+    summary: any;
+    expiringItems: any[];
+    pendingDonations: any[];
+  }>(
+    async () => {
       const [impactRes, inventoryRes, pendingRes] = await Promise.all([
         apiClient.get('/reports/impact'),
         apiClient.get('/inventory'),
         apiClient.get('/donations/queue/pending'),
       ]);
-      setSummary(impactRes.data);
-      // Filter inventory expiring in 24 hours
-      const now = new Date().getTime();
-      const urgent = (inventoryRes.data || []).filter((item: any) => {
-        const exp = new Date(item.expiryAt).getTime();
-        return exp - now < 86400000 && item.remainingQuantity > 0;
-      });
-      setExpiringItems(urgent);
-      setPendingDonations(pendingRes.data || []);
-    } catch (error) {
-      if (demoMode) {
-        setSummary({
-          totalFoodDonated: 270,
-          totalFoodAccepted: 235,
-          totalFoodDistributed: 45,
-          totalFoodRemaining: 80,
-          beneficiariesServed: 45,
-          totalOrganisations: 2,
-          totalVolunteers: 2,
-          completedDeliveries: 1,
-        });
-        setExpiringItems([
-          {
-            id: 'seed-inv-2',
-            donation: { foodName: 'Gourmet Sandwiches & Wraps', pickupAddress: 'Tech Park Cafe' },
-            remainingQuantity: 40,
-            unit: 'MEALS',
-            expiryAt: new Date(Date.now() + 7200000).toISOString(),
-          }
-        ]);
-        setPendingDonations([
-          {
-            id: 'seed-donation-3',
-            foodName: 'Surplus Pastries & Croissants',
-            quantity: 35,
-            unit: 'MEALS',
-            pickupAddress: 'Artisan Bakery, Indiranagar',
-            expiryAt: new Date(Date.now() + 14400000).toISOString(),
-          }
-        ]);
-        return;
-      }
+      const now = Date.now();
+      return {
+        summary: impactRes.data,
+        // Only food within 24h of expiry needs urgent attention.
+        expiringItems: (inventoryRes.data || []).filter(
+          (item: any) => new Date(item.expiryAt).getTime() - now < 86400000 && item.remainingQuantity > 0,
+        ),
+        pendingDonations: pendingRes.data || [],
+      };
+    },
+  );
 
-      setSummary(null);
-      setExpiringItems([]);
-      setPendingDonations([]);
-      setLoadError('Could not load dashboard statistics. Check your connection and try again.');
-      console.error('Failed to load NGO dashboard data', error);
-    }
-  };
+  const summary = data?.summary ?? null;
+  const expiringItems = data?.expiringItems ?? [];
+  const pendingDonations = data?.pendingDonations ?? [];
 
   return (
     <div className="space-y-8">
@@ -116,6 +74,9 @@ export default function NgoDashboard() {
           </Link>
           <Link to="/ngo/organisations" className="px-3 py-1.5 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-800 text-xs font-semibold border border-blue-200 transition">
             Recipient Orgs
+          </Link>
+          <Link to="/ngo/volunteers" className="px-3 py-1.5 rounded-lg bg-purple-50 hover:bg-purple-100 text-purple-800 text-xs font-semibold border border-purple-200 transition">
+            Volunteer Applications
           </Link>
         </div>
       </div>

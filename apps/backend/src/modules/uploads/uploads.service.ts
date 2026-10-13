@@ -23,8 +23,22 @@ export class UploadsService {
     const uploadsDir = path.join(process.cwd(), 'uploads');
     if (!fs.existsSync(uploadsDir)) fs.mkdirSync(uploadsDir, { recursive: true });
 
-    const filename = `${Date.now()}-${file.originalname}`;
-    fs.writeFileSync(path.join(uploadsDir, filename), file.buffer);
+    // Sanitise the client-supplied filename: `file.originalname` can contain
+    // path separators / traversal sequences ("../../evil.sh") and path.join would
+    // happily write outside uploadsDir.
+    const safeName = path
+      .basename(file.originalname || 'file')
+      .replace(/[^a-zA-Z0-9._-]/g, '_')
+      .slice(-100);
+    const filename = `${Date.now()}-${safeName || 'file'}`;
+    const target = path.join(uploadsDir, filename);
+
+    // Defence in depth: never write outside the uploads directory.
+    if (path.dirname(path.resolve(target)) !== path.resolve(uploadsDir)) {
+      throw new Error('Invalid upload path');
+    }
+
+    fs.writeFileSync(target, file.buffer);
 
     return { url: `/uploads/${filename}` };
   }

@@ -1,64 +1,36 @@
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { apiClient } from '../../../services/api-client';
+import { useApiData } from '../../../hooks/useApiData';
 import { StatusBadge } from '../../../components/ui/StatusBadge';
 import { Modal } from '../../../components/ui/Modal';
-import { 
-  ArrowLeft, 
-  Truck, 
-  Users, 
-  MapPin, 
-  CheckCircle2, 
-  Clock, 
-  UserCheck, 
-  FileText 
+import {
+  ArrowLeft,
+  Truck,
+  Users,
+  MapPin,
+  CheckCircle2,
+  Clock,
+  UserCheck,
+  FileText
 } from 'lucide-react';
 
 export default function NgoLogistics() {
-  const [deliveries, setDeliveries] = useState<any[]>([]);
-  const [volunteers, setVolunteers] = useState<any[]>([]);
   const [selectedDelivery, setSelectedDelivery] = useState<any>(null);
   const [selectedVolunteerId, setSelectedVolunteerId] = useState('');
   const [isAssignModalOpen, setIsAssignModalOpen] = useState(false);
-  const [loading, setLoading] = useState(true);
 
-  useEffect(() => {
-    fetchLogisticsData();
-  }, []);
-
-  const fetchLogisticsData = async () => {
-    setLoading(true);
-    try {
+  const { data } = useApiData<{ deliveries: any[]; volunteers: any[] }>(
+    async () => {
       const [delRes, volRes] = await Promise.all([
         apiClient.get('/deliveries'),
         apiClient.get('/volunteers/available'),
       ]);
-      setDeliveries(delRes.data || []);
-      setVolunteers(volRes.data || []);
-    } catch {
-      // Demo mock fallback
-      setDeliveries([
-        {
-          id: 'seed-delivery-1',
-          pickupAddress: 'Tech Park Cafe, Block 4, Whitefield',
-          deliveryAddress: "Sunshine Children's Home, MG Road",
-          quantityDispatched: 45,
-          status: 'IN_TRANSIT',
-          requiredVolunteers: 1,
-          organisation: { name: "Sunshine Children's Home" },
-          volunteerAssignments: [
-            { volunteer: { user: { name: 'Alex Rivera', phone: '+91 98888 77777' } }, status: 'ACCEPTED' }
-          ],
-        }
-      ]);
-      setVolunteers([
-        { id: 'seed-vol-1', user: { name: 'Alex Rivera', phone: '+91 98888 77777' }, vehicleType: 'VAN' },
-        { id: 'seed-vol-2', user: { name: 'Priya Sharma', phone: '+91 97777 66666' }, vehicleType: 'SUV' },
-      ]);
-    } finally {
-      setLoading(false);
-    }
-  };
+      return { deliveries: delRes.data || [], volunteers: volRes.data || [] };
+    },
+  );
+  const deliveries = data?.deliveries ?? [];
+  const volunteers = data?.volunteers ?? [];
 
   const handleAssignVolunteer = async () => {
     if (!selectedDelivery || !selectedVolunteerId) return;
@@ -66,11 +38,11 @@ export default function NgoLogistics() {
       await apiClient.post(`/deliveries/${selectedDelivery.id}/assign-volunteer`, {
         volunteerId: selectedVolunteerId,
       });
-      setIsAssignModalOpen(false);
-      fetchLogisticsData();
     } catch (err: any) {
       alert(err?.response?.data?.message || 'Assignment failed');
+      return;
     }
+    setIsAssignModalOpen(false);
   };
 
   return (

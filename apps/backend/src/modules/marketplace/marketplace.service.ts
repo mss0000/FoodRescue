@@ -1,9 +1,16 @@
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, Injectable, NotFoundException, Optional } from '@nestjs/common';
 import { PrismaService } from '../../database/prisma.service';
+import { NotificationsService } from '../notifications/notifications.service';
+import { NotificationType } from '../../common/enums';
 
 @Injectable()
 export class MarketplaceService {
-  constructor(private prisma: PrismaService) {}
+  constructor(
+    private prisma: PrismaService,
+    // Optional so the service stays constructible in unit tests that only mock
+    // Prisma; publishing must still succeed if notifications are unavailable.
+    @Optional() private notifications?: NotificationsService,
+  ) {}
 
   async publish(ngoId: string, data: {
     inventoryItemId: string;
@@ -18,12 +25,18 @@ export class MarketplaceService {
     pickupAddress?: string;
     pickupInstructions?: string;
     maxPerUser?: number;
-  }) {
+  }, publisherUserId?: string) {
     if (data.mode === 'LOW_COST' && (!data.pricePerUnit || data.pricePerUnit <= 0)) {
       throw new BadRequestException('pricePerUnit is required and must be > 0 for LOW_COST listings');
     }
 
-    return this.prisma.$transaction(async (tx) => {
+    // Defence in depth (DTO also enforces this): publishing a negative quantity
+    // would INCREMENT inventory via a `decrement` of a negative value.
+    if (!(Number(data.quantity) > 0)) {
+      throw new BadRequestException('quantity must be greater than zero');
+    }
+
+    const published: any = await this.prisma.$transaction(async (tx) => {
       const item = await tx.inventoryItem.findUnique({
         where: { id: data.inventoryItemId },
         include: { donation: true },
@@ -86,6 +99,50 @@ export class MarketplaceService {
 
       return listing;
     });
+
+    // Broadcast only after the transaction has COMMITTED. Doing this inside the
+    // transaction would risk notifying every user about a listing that then
+    // rolled back, leaving phantom "food available" alerts behind.
+    await this.broadcastNewListing(published, publisherUserId);
+
+    return published;
+  }
+
+  /**
+   * A new public listing is relevant to EVERY signed-in actor: public citizens can
+   * claim it, NGOs track surplus released from inventory, and donors can see where
+   * their food ended up. So the alert is broadcast to all active accounts.
+   *
+   * The publisher is excluded - they authored the event and already see the result
+   * on screen. Suspended accounts are skipped so alerts never reach banned users.
+   *
+   * Delivery is best-effort: a notification failure must never roll back or block
+   * an otherwise valid publish.
+   */
+  private async broadcastNewListing(listing: any, publisherUserId?: string) {
+    if (!this.notifications) return;
+
+    try {
+      const users = await this.prisma.user.findMany({
+        where: { status: 'ACTIVE' },
+        select: { id: true },
+      });
+
+      const priceNote =
+        listing.mode === 'FREE'
+          ? 'Free to claim'
+          : `Low cost at ${listing.pricePerUnit} per ${listing.unit}`;
+
+      await this.notifications.notifyMany(
+        users.map((u: any) => u.id).filter((id: string) => id !== publisherUserId),
+        NotificationType.PUBLIC_LISTING_AVAILABLE,
+        `"${listing.title}" - ${listing.quantityAvailable} ${listing.unit} available (${priceNote}). Pickup at ${listing.pickupAddress ?? 'the hub'}.`,
+        'New Surplus Food Available',
+        `/marketplace/${listing.id}`,
+      );
+    } catch {
+      // Swallow: notifications are advisory and must never fail a publish.
+    }
   }
 
   async browse(query?: { mode?: string; category?: string; search?: string }) {

@@ -2,13 +2,12 @@ import { FormEvent, useState } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import { useAuth } from '../../../app/auth-context';
 import { ROLE_HOME } from '../../../lib/permissions';
-import { HeartHandshake, UserPlus } from 'lucide-react';
-import axios from 'axios';
+import { UserPlus } from 'lucide-react';
+import { apiClient } from '../../../services/api-client';
 
 const ROLES = [
   { value: 'DONOR',                   label: ' Food Donor',                   hint: 'Restaurant, caterer, supermarket, or individual' },
   { value: 'REGISTERED_ORGANISATION', label: ' Recipient Organisation',         hint: 'Shelter, orphanage, or community center' },
-  { value: 'VOLUNTEER',               label: ' Volunteer Courier',              hint: 'Transport food from donors to organisations' },
   { value: 'PUBLIC_USER',             label: ' Public Citizen',                hint: 'Claim free or low-cost surplus food' },
 ];
 
@@ -32,7 +31,7 @@ export default function Register() {
     setError(null);
     setLoading(true);
     try {
-      const res = await axios.post('http://localhost:3000/api/auth/register', form);
+      const res = await apiClient.post('/auth/register', form);
       login(res.data.accessToken, res.data.user);
       navigate(ROLE_HOME[res.data.user.role] || '/');
     } catch (err: any) {
@@ -137,6 +136,13 @@ export default function Register() {
             {loading ? 'Creating account…' : 'Create Account'}
           </button>
         </form>
+
+        <p className="text-center text-xs text-slate-500">
+          Want to volunteer as a courier?{' '}
+          <Link to="/volunteer-application" className="text-brand-600 font-semibold hover:underline">
+            Submit a volunteer application
+          </Link>
+        </p>
 
         <p className="text-center text-xs text-slate-500">
           Already have an account?{' '}

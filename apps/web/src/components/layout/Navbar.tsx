@@ -1,22 +1,19 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { Link, useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../../app/auth-context';
+import { apiClient } from '../../services/api-client';
 import {
   HeartHandshake,
   Bell,
   LogOut,
-  Sparkles,
   ChevronDown,
-  ToggleLeft,
-  ToggleRight,
   LogIn,
   UserPlus,
   User,
 } from 'lucide-react';
-import axios from 'axios';
 
 export const Navbar: React.FC = () => {
-  const { user, logout, quickLogin, demoMode, setDemoMode } = useAuth();
+  const { user, logout } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
 
@@ -51,101 +48,25 @@ export const Navbar: React.FC = () => {
       setUnreadCount(0);
       return;
     }
+
     try {
-      // Fetch user-specific notifications
-      const res = await axios.get('http://localhost:3000/api/notifications/mine');
+      const res = await apiClient.get('/notifications/mine');
       setNotifications(res.data || []);
       setUnreadCount((res.data || []).filter((n: any) => !n.isRead).length);
     } catch {
-      // Fallback per-role mock notifications
-      const roleNotifs: Record<string, any[]> = {
-        DONOR: [
-          {
-            id: 'n-d-1',
-            title: 'Donation Accepted',
-            message: 'Your donation "Biryani & Dal" was verified and accepted into NGO inventory.',
-            isRead: false,
-            createdAt: new Date().toISOString(),
-          },
-        ],
-        CENTRAL_NGO: [
-          {
-            id: 'n-ngo-1',
-            title: 'Urgent Rescue Alert',
-            message: 'Sandwiches & Wraps (40 meals) expire in < 3 hrs. Allocate immediately!',
-            isRead: false,
-            createdAt: new Date().toISOString(),
-          },
-          {
-            id: 'n-ngo-2',
-            title: 'New Donation Submitted',
-            message: 'Artisan Bakery submitted 35 meals for verification.',
-            isRead: true,
-            createdAt: new Date(Date.now() - 3600000).toISOString(),
-          },
-        ],
-        REGISTERED_ORGANISATION: [
-          {
-            id: 'n-org-1',
-            title: 'Delivery En Route',
-            message: 'Your food allocation (45 meals) is now in transit with volunteer Alex Rivera.',
-            isRead: false,
-            createdAt: new Date().toISOString(),
-          },
-        ],
-        VOLUNTEER: [
-          {
-            id: 'n-vol-1',
-            title: 'New Delivery Task',
-            message: 'Rescue delivery to Sunshine Children\'s Home assigned. Pickup at Tech Park Cafe.',
-            isRead: false,
-            createdAt: new Date().toISOString(),
-          },
-        ],
-        PUBLIC_USER: [
-          {
-            id: 'n-pub-1',
-            title: 'Claim Confirmed',
-            message: 'Your reservation for 2 free meals is confirmed. Code: CLAIM-2X9K.',
-            isRead: false,
-            createdAt: new Date().toISOString(),
-          },
-        ],
-        PLATFORM_ADMIN: [
-          {
-            id: 'n-adm-1',
-            title: 'New Organisation Registration',
-            message: 'Elderly Care Trust submitted a verification request and awaits review.',
-            isRead: false,
-            createdAt: new Date().toISOString(),
-          },
-        ],
-      };
-      const userNotifs = roleNotifs[user?.role] || [];
-      setNotifications(userNotifs);
-      setUnreadCount(userNotifs.filter((n) => !n.isRead).length);
+      setNotifications([]);
+      setUnreadCount(0);
     }
   };
 
   const markAllRead = async () => {
     try {
-      await axios.post('http://localhost:3000/api/notifications/read-all');
-    } catch {}
+      await apiClient.post('/notifications/read-all');
+    } catch {
+      // Best effort — the local read-state update below still applies.
+    }
     setNotifications((prev) => prev.map((n) => ({ ...n, isRead: true })));
     setUnreadCount(0);
-  };
-
-  const handleQuickSwitch = async (role: string) => {
-    await quickLogin(role);
-    const roleRoutes: Record<string, string> = {
-      DONOR: '/donor',
-      CENTRAL_NGO: '/ngo',
-      REGISTERED_ORGANISATION: '/organisation',
-      VOLUNTEER: '/volunteer',
-      PUBLIC_USER: '/marketplace',
-      PLATFORM_ADMIN: '/admin',
-    };
-    navigate(roleRoutes[role] || '/');
   };
 
   const roleLabel = (role: string) =>
@@ -153,6 +74,7 @@ export const Navbar: React.FC = () => {
       .replace('_', ' ')
       .toLowerCase()
       .replace(/^\w/, (c) => c.toUpperCase());
+  const displayName = user?.role === 'PLATFORM_ADMIN' ? 'Admin' : user?.name;
 
   const roleBadgeColors: Record<string, string> = {
     DONOR: 'bg-orange-100 text-orange-800',
@@ -165,54 +87,6 @@ export const Navbar: React.FC = () => {
 
   return (
     <header className="sticky top-0 z-50 bg-white border-b border-slate-200 shadow-sm">
-      {/* ── Demo Mode Switcher Bar ── */}
-      {demoMode && (
-        <div className="bg-slate-900 text-white px-4 py-1.5 text-xs flex flex-wrap items-center justify-between gap-2 border-b border-slate-800">
-          <div className="flex items-center gap-2">
-            <Sparkles className="w-3.5 h-3.5 text-amber-400 animate-pulse" />
-            <span className="text-amber-400 font-semibold uppercase tracking-wider">
-              Demo Mode
-            </span>
-            <span className="text-slate-400 hidden sm:inline">
-              — Switch stakeholder instantly:
-            </span>
-          </div>
-
-          <div className="flex items-center flex-wrap gap-1.5">
-            {[
-              { role: 'DONOR', label: '👨‍🍳 Donor', active: 'bg-brand-500' },
-              { role: 'CENTRAL_NGO', label: '🏢 NGO Hub', active: 'bg-brand-500' },
-              { role: 'REGISTERED_ORGANISATION', label: '🏠 Org', active: 'bg-brand-500' },
-              { role: 'VOLUNTEER', label: '🚚 Volunteer', active: 'bg-brand-500' },
-              { role: 'PUBLIC_USER', label: '🛍️ Public', active: 'bg-brand-500' },
-              { role: 'PLATFORM_ADMIN', label: '🛡️ Admin', active: 'bg-purple-600' },
-            ].map(({ role, label, active }) => (
-              <button
-                key={role}
-                onClick={() => handleQuickSwitch(role)}
-                className={`px-2.5 py-0.5 rounded text-xs font-medium transition ${
-                  user?.role === role
-                    ? `${active} text-white shadow-sm`
-                    : 'bg-slate-800 text-slate-300 hover:bg-slate-700'
-                }`}
-              >
-                {label}
-              </button>
-            ))}
-
-            {/* Exit Demo Mode button */}
-            <button
-              onClick={() => setDemoMode(false)}
-              title="Exit Demo Mode"
-              className="ml-2 flex items-center gap-1 px-2.5 py-0.5 rounded bg-rose-700 hover:bg-rose-600 text-white text-xs font-semibold transition"
-            >
-              <ToggleRight className="w-3.5 h-3.5" />
-              Exit Demo
-            </button>
-          </div>
-        </div>
-      )}
-
       {/* ── Main Nav Bar ── */}
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div className="flex justify-between items-center h-16">
@@ -311,10 +185,12 @@ export const Navbar: React.FC = () => {
                   className="flex items-center gap-2 px-3 py-1.5 rounded-xl hover:bg-slate-100 transition"
                 >
                   <div className="w-7 h-7 rounded-full bg-brand-600 text-white text-xs font-bold flex items-center justify-center shrink-0">
-                    {user.name.charAt(0).toUpperCase()}
+                    {(displayName || '').charAt(0).toUpperCase()}
                   </div>
                   <div className="hidden sm:block text-left">
-                    <span className="text-xs font-semibold text-slate-900 block leading-tight">{user.name.split(' ')[0]}</span>
+                    <span className="text-xs font-semibold text-slate-900 block leading-tight">
+                      {displayName?.split(' ')[0]}
+                    </span>
                     <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded-full ${roleBadgeColors[user.role] || 'bg-slate-100 text-slate-600'}`}>
                       {roleLabel(user.role)}
                     </span>
@@ -326,32 +202,11 @@ export const Navbar: React.FC = () => {
                   <div className="absolute right-0 mt-2 w-56 bg-white rounded-2xl shadow-xl border border-slate-200 py-2 z-50">
                     {/* User info header */}
                     <div className="px-4 py-3 border-b border-slate-100">
-                      <p className="text-sm font-bold text-slate-900 truncate">{user.name}</p>
+                      <p className="text-sm font-bold text-slate-900 truncate">{displayName}</p>
                       <p className="text-xs text-slate-400 truncate">{user.email}</p>
                       <span className={`mt-1 inline-block text-[10px] font-bold px-2 py-0.5 rounded-full ${roleBadgeColors[user.role] || 'bg-slate-100 text-slate-600'}`}>
                         {roleLabel(user.role)}
                       </span>
-                    </div>
-
-                    {/* Demo mode toggle */}
-                    <div className="px-4 py-2.5 border-b border-slate-100">
-                      <button
-                        onClick={() => setDemoMode(!demoMode)}
-                        className="w-full flex items-center justify-between text-xs font-semibold text-slate-700 hover:text-brand-700 transition"
-                      >
-                        <span className="flex items-center gap-2">
-                          <Sparkles className="w-3.5 h-3.5 text-amber-500" />
-                          Demo Mode
-                        </span>
-                        {demoMode ? (
-                          <ToggleRight className="w-5 h-5 text-brand-600" />
-                        ) : (
-                          <ToggleLeft className="w-5 h-5 text-slate-400" />
-                        )}
-                      </button>
-                      <p className="text-[10px] text-slate-400 mt-1">
-                        {demoMode ? 'Role switcher bar visible' : 'Hidden — production mode'}
-                      </p>
                     </div>
 
                     <button
@@ -366,20 +221,6 @@ export const Navbar: React.FC = () => {
               </div>
             ) : (
               <div className="flex items-center gap-2">
-                {/* Show Demo Mode toggle even when logged out */}
-                <button
-                  onClick={() => setDemoMode(!demoMode)}
-                  title={demoMode ? 'Exit Demo Mode' : 'Enter Demo Mode'}
-                  className="hidden sm:flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold border transition text-slate-600 border-slate-200 hover:border-brand-400 hover:text-brand-700"
-                >
-                  <Sparkles className="w-3.5 h-3.5 text-amber-500" />
-                  {demoMode ? 'Exit Demo' : 'Demo Mode'}
-                  {demoMode ? (
-                    <ToggleRight className="w-4 h-4 text-brand-600" />
-                  ) : (
-                    <ToggleLeft className="w-4 h-4 text-slate-400" />
-                  )}
-                </button>
                 <Link
                   to="/login"
                   className="flex items-center gap-1.5 px-3.5 py-1.5 text-sm font-semibold text-slate-700 hover:text-slate-900 hover:bg-slate-100 rounded-lg transition"

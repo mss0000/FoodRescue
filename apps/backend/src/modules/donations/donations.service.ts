@@ -1,9 +1,11 @@
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { DonationsRepository } from './donations.repository';
 import { CreateDonationDto } from './dto/create-donation.dto';
 import { UpdateDonationDto } from './dto/update-donation.dto';
 import { VerifyDonationDto } from './dto/verify-donation.dto';
 import { PrismaService } from '../../database/prisma.service';
+
+type Caller = { id?: string; userId?: string; role?: string };
 
 @Injectable()
 export class DonationsService {
@@ -11,6 +13,19 @@ export class DonationsService {
     private donationsRepo: DonationsRepository,
     private prisma: PrismaService,
   ) {}
+
+  private isStaff(role?: string) {
+    return role === 'CENTRAL_NGO' || role === 'PLATFORM_ADMIN';
+  }
+
+  /** Resolves the caller's donor profile (accepts a user id or donor id). */
+  private findCallerDonor(caller?: Caller) {
+    const callerId = caller?.userId || caller?.id;
+    if (!callerId) return null;
+    return this.prisma.donorProfile.findFirst({
+      where: { OR: [{ id: callerId }, { userId: callerId }] },
+    });
+  }
 
   async create(userIdOrDonorId: string, dto: CreateDonationDto) {
     if (new Date(dto.expiryAt) <= new Date()) {
@@ -75,8 +90,18 @@ export class DonationsService {
     return donation;
   }
 
-  async update(id: string, dto: UpdateDonationDto) {
+  async update(id: string, dto: UpdateDonationDto, caller?: Caller) {
     const donation = await this.getById(id);
+
+    // Ownership: a donor may only edit their own donation (staff exempt). Without
+    // this any donor could overwrite another donor's record by id.
+    if (!this.isStaff(caller?.role)) {
+      const donor = await this.findCallerDonor(caller);
+      if (!donor || donation.donorId !== donor.id) {
+        throw new ForbiddenException('You can only edit your own donations');
+      }
+    }
+
     if (donation.status !== 'CREATED' && donation.status !== 'PENDING_VERIFICATION') {
       throw new BadRequestException('Donation can only be edited before verification');
     }
@@ -99,6 +124,24 @@ export class DonationsService {
     const donation = await this.donationsRepo.findById(id);
     if (!donation) throw new NotFoundException('Donation not found');
     return donation;
+  }
+
+  /**
+   * Ownership-scoped read: staff may read any donation; a donor may read only
+   * their own. Prevents an authenticated user from enumerating other donors'
+   * records via GET /donations/:id.
+   */
+  async getByIdForCaller(id: string, caller?: Caller) {
+    const donation = await this.getById(id);
+
+    if (this.isStaff(caller?.role)) return donation;
+
+    if (caller?.role === 'DONOR') {
+      const donor = await this.findCallerDonor(caller);
+      if (donor && donation.donorId === donor.id) return donation;
+    }
+
+    throw new ForbiddenException('You do not have access to this donation');
   }
 
   listPendingVerification() {

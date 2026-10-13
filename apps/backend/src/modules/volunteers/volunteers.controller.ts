@@ -1,10 +1,11 @@
-import { Body, Controller, Get, Param, Patch, Post, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, Param, Patch, UseGuards } from '@nestjs/common';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { RolesGuard } from '../../common/guards/roles.guard';
 import { Roles } from '../../common/decorators/roles.decorator';
 import { UserRole } from '../../common/enums';
 import { VolunteersService } from './volunteers.service';
+import { VerifyVolunteerDto } from './dto/verify-volunteer.dto';
 
 @Controller('volunteers')
 export class VolunteersController {
@@ -28,21 +29,28 @@ export class VolunteersController {
     return this.volunteersService.setAvailability(user.id || user.userId, isAvailable);
   }
 
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.CENTRAL_NGO, UserRole.PLATFORM_ADMIN)
   @Get('available')
   listAvailable() {
     return this.volunteersService.listAvailable();
   }
 
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.CENTRAL_NGO, UserRole.PLATFORM_ADMIN)
   @Get()
   listAll() {
     return this.volunteersService.listAll();
   }
 
-  @UseGuards(JwtAuthGuard)
-  @UseGuards(RolesGuard)
+  @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles(UserRole.CENTRAL_NGO, UserRole.PLATFORM_ADMIN)
   @Patch(':id/verify')
-  verify(@Param('id') id: string, @Body('approve') approve: boolean) {
-    return this.volunteersService.verify(id, approve);
+  verify(
+    @Param('id') id: string,
+    @Body() body: VerifyVolunteerDto,
+    @CurrentUser() reviewer: any,
+  ) {
+    return this.volunteersService.verify(id, body.approve, reviewer.userId || reviewer.id);
   }
 }

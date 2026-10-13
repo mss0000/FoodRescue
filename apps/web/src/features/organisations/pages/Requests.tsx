@@ -1,12 +1,11 @@
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { apiClient } from '../../../services/api-client';
+import { useApiData } from '../../../hooks/useApiData';
 import { StatusBadge } from '../../../components/ui/StatusBadge';
 import { ArrowLeft, PlusCircle, CheckCircle2, AlertCircle } from 'lucide-react';
 
 export default function OrgRequests() {
-  const [requests, setRequests] = useState<any[]>([]);
-  const [profile, setProfile] = useState<any>(null);
   const [form, setForm] = useState({
     foodType: 'VEG',
     quantity: '50',
@@ -17,34 +16,18 @@ export default function OrgRequests() {
   const [submitting, setSubmitting] = useState(false);
   const [success, setSuccess] = useState(false);
 
-  useEffect(() => {
-    fetchProfileAndRequests();
-  }, []);
-
-  const fetchProfileAndRequests = async () => {
-    try {
+  const { data } = useApiData<{ profile: any; requests: any[] }>(
+    async () => {
       const res = await apiClient.get('/organisations/profile');
-      setProfile(res.data);
-      if (res.data?.id) {
-        const reqRes = await apiClient.get(`/organisations/${res.data.id}/requirements`);
-        setRequests(reqRes.data || []);
-      }
-    } catch {
-      // Mock fallback
-      setRequests([
-        {
-          id: 'seed-req-1',
-          foodType: 'VEG',
-          quantity: 45,
-          unit: 'MEALS',
-          priority: 'URGENT',
-          status: 'FULFILLED',
-          specialNotes: 'Require vegetarian meals for 45 primary school kids.',
-          createdAt: new Date().toISOString(),
-        }
-      ]);
-    }
-  };
+      const profile = res.data;
+      const requests = profile?.id
+        ? ((await apiClient.get(`/organisations/${profile.id}/requirements`)).data || [])
+        : [];
+      return { profile, requests };
+    },
+  );
+  const profile = data?.profile ?? null;
+  const requests = data?.requests ?? [];
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -55,13 +38,13 @@ export default function OrgRequests() {
         ...form,
         quantity: Number(form.quantity),
       });
-      setSuccess(true);
-      fetchProfileAndRequests();
     } catch (err: any) {
       alert(err?.response?.data?.message || 'Failed to submit food request');
-    } finally {
       setSubmitting(false);
+      return;
     }
+    setSuccess(true);
+    setSubmitting(false);
   };
 
   return (

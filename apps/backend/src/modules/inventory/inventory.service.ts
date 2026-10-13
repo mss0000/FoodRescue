@@ -1,4 +1,5 @@
 import { Injectable, BadRequestException, NotFoundException } from '@nestjs/common';
+import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../database/prisma.service';
 import { InventoryRepository } from './inventory.repository';
 
@@ -39,15 +40,30 @@ export class InventoryService {
     });
   }
 
-  async reserveForAllocation(inventoryItemId: string, quantity: number) {
-    return this.prisma.$transaction(async (tx) => {
-      const item = await tx.inventoryItem.findUnique({ where: { id: inventoryItemId } });
+  /**
+   * Reserves stock for an allocation.
+   *
+   * Pass `tx` to enlist in an OUTER transaction — allocations must reserve and
+   * create the allocation atomically, otherwise a later failure rolls back the
+   * allocation but leaves the inventory reserved (stock leak).
+   */
+  async reserveForAllocation(
+    inventoryItemId: string,
+    quantity: number,
+    tx?: Prisma.TransactionClient,
+  ) {
+    if (!(Number(quantity) > 0)) {
+      throw new BadRequestException('Quantity must be greater than zero');
+    }
+
+    const run = async (client: Prisma.TransactionClient) => {
+      const item = await client.inventoryItem.findUnique({ where: { id: inventoryItemId } });
       if (!item) throw new NotFoundException('Inventory item not found');
       if (item.remainingQuantity < quantity) {
         throw new BadRequestException(`Insufficient remaining quantity. Available: ${item.remainingQuantity}, Requested: ${quantity}`);
       }
 
-      const updated = await tx.inventoryItem.update({
+      const updated = await client.inventoryItem.update({
         where: { id: inventoryItemId },
         data: {
           allocatedQuantity: { increment: quantity },
@@ -57,7 +73,7 @@ export class InventoryService {
         },
       });
 
-      await tx.inventoryTransaction.create({
+      await client.inventoryTransaction.create({
         data: {
           inventoryItemId,
           type: 'ALLOCATED',
@@ -68,10 +84,19 @@ export class InventoryService {
       });
 
       return updated;
-    });
+    };
+
+    return tx ? run(tx) : this.prisma.$transaction((client) => run(client));
   }
 
   async adjust(inventoryItemId: string, type: 'DAMAGED' | 'EXPIRED' | 'ADJUSTMENT', quantity: number, note: string) {
+    // A negative quantity used to INCREMENT remaining/available stock (Prisma
+    // `decrement: -5` adds 5), letting any NGO/admin mint inventory. Reject
+    // non-positive values at the service boundary as well as in the DTO.
+    if (!(Number(quantity) > 0)) {
+      throw new BadRequestException('Quantity must be greater than zero');
+    }
+
     return this.prisma.$transaction(async (tx) => {
       const item = await tx.inventoryItem.findUnique({ where: { id: inventoryItemId } });
       if (!item) throw new NotFoundException('Inventory item not found');

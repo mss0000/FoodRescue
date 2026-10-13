@@ -31,19 +31,6 @@ export class AuthRepository {
     });
   }
 
-  findFirstByRole(role: string) {
-    return this.prisma.user.findFirst({
-      where: { role },
-      include: {
-        donorProfile: true,
-        organisation: true,
-        volunteerProfile: true,
-        ngoStaffProfile: true,
-        publicUserProfile: true,
-      },
-    });
-  }
-
   createUser(data: { name: string; email: string; phone?: string; passwordHash: string; role: string }) {
     return this.prisma.user.create({ data });
   }
