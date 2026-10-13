@@ -49,9 +49,13 @@ export class InventoryRepository {
   }
 
   findExpiringWithin(minutes: number) {
-    const cutoff = new Date(Date.now() + minutes * 60_000);
+    const now = new Date();
+    const cutoff = new Date(now.getTime() + minutes * 60_000);
     return this.prisma.inventoryItem.findMany({
-      where: { remainingQuantity: { gt: 0 }, expiryAt: { lte: cutoff } },
+      where: {
+        remainingQuantity: { gt: 0 },
+        expiryAt: { gt: now, lte: cutoff },
+      },
       include: { donation: true },
       orderBy: { expiryAt: 'asc' },
     });

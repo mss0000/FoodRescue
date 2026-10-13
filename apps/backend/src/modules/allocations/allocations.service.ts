@@ -31,6 +31,31 @@ export class AllocationsService {
     // previously the reservation committed on its own, so any later failure left
     // inventory reserved with no matching allocation (stock leak).
     return this.prisma.$transaction(async (tx) => {
+      let requestStatus: 'PARTIALLY_FULFILLED' | 'FULFILLED' | undefined;
+      if (dto.requestId) {
+        const req = await tx.foodRequest.findUnique({
+          where: { id: dto.requestId },
+          include: { allocations: { where: { status: { not: 'CANCELLED' } } } },
+        });
+        if (!req) throw new NotFoundException('Food request not found');
+        if (req.organisationId !== dto.organisationId) {
+          throw new BadRequestException('Food request belongs to a different organisation');
+        }
+        if (!['PENDING', 'PARTIALLY_FULFILLED'].includes(req.status)) {
+          throw new BadRequestException('Food request is no longer open');
+        }
+        if (req.inventoryItemId && req.inventoryItemId !== dto.inventoryItemId) {
+          throw new BadRequestException('Allocation must use the food item selected in this request');
+        }
+        const alreadyAllocated = req.allocations.reduce((sum, allocation) => sum + allocation.quantity, 0);
+        if (Number(dto.quantity) + alreadyAllocated > req.quantity) {
+          throw new BadRequestException('Allocation exceeds the remaining quantity on this request');
+        }
+        requestStatus = Number(dto.quantity) + alreadyAllocated >= req.quantity
+          ? 'FULFILLED'
+          : 'PARTIALLY_FULFILLED';
+      }
+
       await this.inventoryService.reserveForAllocation(
         dto.inventoryItemId,
         Number(dto.quantity),
@@ -63,15 +88,11 @@ export class AllocationsService {
       });
 
       // If tied to a food request, mark request fulfilled or partially fulfilled
-      if (dto.requestId) {
-        const req = await tx.foodRequest.findUnique({ where: { id: dto.requestId } });
-        if (req) {
-          const newStatus = dto.quantity >= req.quantity ? 'FULFILLED' : 'PARTIALLY_FULFILLED';
-          await tx.foodRequest.update({
-            where: { id: dto.requestId },
-            data: { status: newStatus },
-          });
-        }
+      if (dto.requestId && requestStatus) {
+        await tx.foodRequest.update({
+          where: { id: dto.requestId },
+          data: { status: requestStatus },
+        });
       }
 
       // Notify recipient organisation
@@ -105,6 +126,27 @@ export class AllocationsService {
 
       return { allocation, delivery };
     });
+  }
+
+  listOpenRequests() {
+    return this.prisma.foodRequest.findMany({
+      where: { status: { in: ['PENDING', 'PARTIALLY_FULFILLED'] } },
+      include: {
+        organisation: true,
+        inventoryItem: { include: { donation: true } },
+        allocations: {
+          where: { status: { not: 'CANCELLED' } },
+          select: { quantity: true },
+        },
+      },
+      orderBy: { createdAt: 'asc' },
+    }).then((requests) => requests.map((request) => ({
+      ...request,
+      remainingQuantity: Math.max(
+        0,
+        request.quantity - request.allocations.reduce((sum, allocation) => sum + allocation.quantity, 0),
+      ),
+    })));
   }
 
   listForOrganisation(organisationId: string) {

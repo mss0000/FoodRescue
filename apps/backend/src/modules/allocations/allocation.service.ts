@@ -65,9 +65,10 @@ export class AllocationService {
       // 2. Active Food Requests matching
       const matchingReq = org.foodRequests.find(
         (r) =>
-          !r.foodType ||
-          r.foodType === item.donation.foodType ||
-          (r.category && r.category === item.donation.category),
+          (!r.inventoryItemId || r.inventoryItemId === item.id) &&
+          (!r.foodType ||
+            r.foodType === item.donation.foodType ||
+            (r.category && r.category === item.donation.category)),
       );
 
       if (matchingReq) {

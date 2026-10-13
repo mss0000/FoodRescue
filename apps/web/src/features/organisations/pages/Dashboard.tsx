@@ -98,6 +98,12 @@ export default function OrgDashboard() {
 
         <div className="flex gap-2">
           <Link
+            to="/marketplace"
+            className="inline-flex items-center px-4 py-2.5 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 font-semibold text-xs transition"
+          >
+            <Package className="w-4 h-4 mr-1.5" /> Browse Published Food
+          </Link>
+          <Link
             to="/organisation/requests"
             className="inline-flex items-center px-4 py-2.5 rounded-xl bg-brand-600 hover:bg-brand-700 text-white font-semibold text-xs shadow-sm transition"
           >

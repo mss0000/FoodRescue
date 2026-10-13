@@ -159,23 +159,83 @@ export class OrganisationsService {
   async getRequirements(organisationId: string) {
     return this.prisma.foodRequest.findMany({
       where: { organisationId },
+      include: {
+        inventoryItem: { include: { donation: true } },
+      },
       orderBy: { createdAt: 'desc' },
     });
   }
 
-  async addRequirement(organisationId: string, data: { foodType?: string; category?: string; quantity: number; unit?: string; numberOfBeneficiaries?: number; requiredBy?: string; priority?: string; specialNotes?: string }, caller?: { id?: string; userId?: string; role?: string }) {
+  async listAvailableFood(userId: string) {
+    const organisation = await this.prisma.registeredOrganisation.findUnique({
+      where: { userId },
+      select: { verificationStatus: true },
+    });
+    if (!organisation || organisation.verificationStatus !== 'APPROVED') {
+      throw new ForbiddenException('An approved recipient organisation is required to browse available food');
+    }
+
+    return this.prisma.inventoryItem.findMany({
+      where: {
+        remainingQuantity: { gt: 0 },
+        expiryAt: { gt: new Date() },
+      },
+      include: { donation: true },
+      orderBy: { expiryAt: 'asc' },
+    });
+  }
+
+  async addRequirement(
+    organisationId: string,
+    data: {
+      inventoryItemId?: string;
+      foodType?: string;
+      category?: string;
+      quantity: number;
+      unit?: string;
+      numberOfBeneficiaries?: number;
+      requiredBy?: string;
+      priority?: string;
+      specialNotes?: string;
+    },
+    caller?: { id?: string; userId?: string; role?: string },
+  ) {
     await this.assertCallerMayManageOrg(organisationId, caller);
 
     const org = await this.prisma.registeredOrganisation.findUnique({ where: { id: organisationId } });
     if (!org) throw new NotFoundException('Organisation not found');
 
+    const quantity = Number(data.quantity);
+    if (!(quantity > 0)) throw new BadRequestException('Requested quantity must be greater than zero');
+
+    let requestedItem: { id: string; remainingQuantity: number; unit: string; donation: { foodType: string; category: string } } | null = null;
+    if (data.inventoryItemId) {
+      if (org.verificationStatus !== 'APPROVED') {
+        throw new ForbiddenException('An approved organisation is required to request available food');
+      }
+
+      requestedItem = await this.prisma.inventoryItem.findFirst({
+        where: {
+          id: data.inventoryItemId,
+          remainingQuantity: { gt: 0 },
+          expiryAt: { gt: new Date() },
+        },
+        include: { donation: { select: { foodType: true, category: true } } },
+      });
+      if (!requestedItem) throw new NotFoundException('This food is no longer available');
+      if (quantity > requestedItem.remainingQuantity) {
+        throw new BadRequestException(`Requested quantity exceeds the ${requestedItem.remainingQuantity} ${requestedItem.unit} currently available`);
+      }
+    }
+
     const req = await this.prisma.foodRequest.create({
       data: {
         organisationId,
-        foodType: data.foodType || 'VEG',
-        category: data.category,
-        quantity: Number(data.quantity),
-        unit: data.unit || 'MEALS',
+        inventoryItemId: requestedItem?.id,
+        foodType: requestedItem?.donation.foodType || data.foodType || 'VEG',
+        category: requestedItem?.donation.category || data.category,
+        quantity,
+        unit: requestedItem?.unit || data.unit || 'MEALS',
         numberOfBeneficiaries: Number(data.numberOfBeneficiaries || org.capacity || 1),
         requiredBy: data.requiredBy ? new Date(data.requiredBy) : undefined,
         priority: data.priority || 'NORMAL',

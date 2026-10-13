@@ -23,6 +23,13 @@ export class OrganisationsController {
     return this.organisationsService.list(status);
   }
 
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.REGISTERED_ORGANISATION)
+  @Get('available-food')
+  listAvailableFood(@CurrentUser() user: any) {
+    return this.organisationsService.listAvailableFood(user.id || user.userId);
+  }
+
   @Get(':id')
   getOne(@Param('id') id: string) {
     return this.organisationsService.getProfile(id);

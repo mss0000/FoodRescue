@@ -12,6 +12,16 @@ export class MarketplaceService {
     @Optional() private notifications?: NotificationsService,
   ) {}
 
+  async publishForCurrentNgo(
+    data: Parameters<MarketplaceService['publish']>[1],
+    publisherUserId?: string,
+  ) {
+    const ngo = await this.prisma.centralNGO.findFirst({ select: { id: true } });
+    if (!ngo) throw new NotFoundException('Central NGO not found');
+
+    return this.publish(ngo.id, data, publisherUserId);
+  }
+
   async publish(ngoId: string, data: {
     inventoryItemId: string;
     title: string;

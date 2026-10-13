@@ -35,7 +35,10 @@ export default function NgoDashboard() {
         summary: impactRes.data,
         // Only food within 24h of expiry needs urgent attention.
         expiringItems: (inventoryRes.data || []).filter(
-          (item: any) => new Date(item.expiryAt).getTime() - now < 86400000 && item.remainingQuantity > 0,
+          (item: any) => {
+            const timeUntilExpiry = new Date(item.expiryAt).getTime() - now;
+            return timeUntilExpiry >= 0 && timeUntilExpiry < 86400000 && item.remainingQuantity > 0;
+          },
         ),
         pendingDonations: pendingRes.data || [],
       };
@@ -97,7 +100,9 @@ export default function NgoDashboard() {
                 Action Required: {expiringItems.length} Food Item(s) Expiring Soon!
               </h4>
               <p className="text-xs text-amber-700 mt-0.5">
-                {expiringItems[0]?.donation?.foodName} ({expiringItems[0]?.remainingQuantity} {expiringItems[0]?.unit}) expires in under 24 hours. Allocate or publish to public surplus immediately.
+                {expiringItems.map((item: any) =>
+                  `${item.donation?.foodName || 'Surplus food'} (${item.remainingQuantity} ${item.unit})`,
+                ).join('; ')} {expiringItems.length === 1 ? 'expires' : 'expire'} within 24 hours. Allocate or publish to public surplus before expiry.
               </p>
             </div>
           </div>

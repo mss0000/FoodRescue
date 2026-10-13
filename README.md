@@ -126,6 +126,9 @@ database whose records need to be kept.
 - `GET /api/reports/impact` — Platform-wide food rescue KPIs, distribution & utilization rates, CO2/water offsets.
 - `GET /api/reports/traceability/:donationId` — Complete chronological lifecycle graph and audit ledger for any donation.
 - `GET /api/inventory` — Real-time inventory ledger with remaining/allocated/delivered quantities.
+- `GET /api/organisations/available-food` — Approved recipient organisations can view unallocated, unexpired food.
+- `POST /api/organisations/:id/requirements` — Submit a general food request or request an available item with `inventoryItemId`.
+- `GET /api/allocations/requests/open` — NGO staff queue of open food requests with remaining requested quantities.
 - `GET /api/allocations/suggest/:inventoryItemId` — Scored organisation candidate rankings from the Smart Allocation Engine.
 - `POST /api/allocations` — Create allocation, reserve stock, and automatically dispatch delivery task.
 - `POST /api/deliveries/:id/proof` — Upload digital proof of delivery and timestamp handover.

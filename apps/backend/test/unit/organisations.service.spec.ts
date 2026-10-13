@@ -4,6 +4,7 @@ import { OrganisationsService } from '../../src/modules/organisations/organisati
 function makeService(overrides: {
   org?: any;
   delivery?: any;
+  inventoryItem?: any;
 } = {}) {
   const prisma: any = {
     registeredOrganisation: {
@@ -12,12 +13,24 @@ function makeService(overrides: {
       findFirst: jest.fn().mockResolvedValue(overrides.org ?? { id: 'org-1', userId: 'user-1' }),
       update: jest.fn().mockResolvedValue({ id: 'org-1' }),
     },
+    inventoryItem: {
+      findFirst: jest.fn().mockResolvedValue(overrides.inventoryItem ?? {
+        id: 'item-1',
+        remainingQuantity: 10,
+        unit: 'MEALS',
+        donation: { foodType: 'VEG', category: 'COOKED_MEALS' },
+      }),
+      findMany: jest.fn().mockResolvedValue([]),
+      update: jest.fn().mockResolvedValue({}),
+    },
+    foodRequest: { create: jest.fn().mockResolvedValue({ id: 'request-1' }) },
+    user: { findFirst: jest.fn().mockResolvedValue(null) },
+    notification: { create: jest.fn().mockResolvedValue({}) },
     delivery: {
       findUnique: jest.fn().mockResolvedValue(overrides.delivery ?? null),
       update: jest.fn().mockResolvedValue({}),
     },
     foodAllocation: { update: jest.fn().mockResolvedValue({}) },
-    inventoryItem: { update: jest.fn().mockResolvedValue({}) },
     inventoryTransaction: { create: jest.fn().mockResolvedValue({}) },
     distributionRecord: { create: jest.fn().mockResolvedValue({ id: 'dr-1' }) },
   };
@@ -26,6 +39,53 @@ function makeService(overrides: {
   const service = new OrganisationsService(prisma);
   return { service, prisma };
 }
+
+describe('OrganisationsService.addRequirement for available food', () => {
+  it('creates a request tied to the chosen inventory item and adopts its food details', async () => {
+    const { service, prisma } = makeService({
+      org: { id: 'org-1', userId: 'user-1', verificationStatus: 'APPROVED', capacity: 30 },
+    });
+
+    await service.addRequirement(
+      'org-1',
+      { inventoryItemId: 'item-1', quantity: 5, priority: 'HIGH' },
+      { id: 'user-1', role: 'REGISTERED_ORGANISATION' },
+    );
+
+    expect(prisma.foodRequest.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({
+        organisationId: 'org-1',
+        inventoryItemId: 'item-1',
+        foodType: 'VEG',
+        category: 'COOKED_MEALS',
+        quantity: 5,
+        unit: 'MEALS',
+        priority: 'HIGH',
+      }),
+    });
+  });
+
+  it('rejects a requested quantity above current availability', async () => {
+    const { service, prisma } = makeService({
+      org: { id: 'org-1', userId: 'user-1', verificationStatus: 'APPROVED', capacity: 30 },
+      inventoryItem: {
+        id: 'item-1',
+        remainingQuantity: 3,
+        unit: 'MEALS',
+        donation: { foodType: 'VEG', category: 'COOKED_MEALS' },
+      },
+    });
+
+    await expect(
+      service.addRequirement(
+        'org-1',
+        { inventoryItemId: 'item-1', quantity: 5 },
+        { id: 'user-1', role: 'REGISTERED_ORGANISATION' },
+      ),
+    ).rejects.toThrow('Requested quantity exceeds');
+    expect(prisma.foodRequest.create).not.toHaveBeenCalled();
+  });
+});
 
 describe('OrganisationsService.updateProfile', () => {
   it('whitelists self-updatable fields and drops privileged ones (no self-approval)', async () => {
