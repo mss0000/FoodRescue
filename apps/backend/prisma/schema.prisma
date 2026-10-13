@@ -87,6 +87,8 @@ model RegisteredOrganisation {
   address            String
   licenseInfo        String?
   capacity           Int                @default(50)
+  acceptedFoodTypes  String             @default("VEG,NON_VEG")
+  acceptedFoodCategories String          @default("COOKED_MEALS,BAKERY,PRODUCE,PACKAGED_GOODS,DAIRY,BEVERAGES")
   verificationStatus String             @default("PENDING") // PENDING, APPROVED, REJECTED, SUSPENDED
   createdAt          DateTime           @default(now())
 

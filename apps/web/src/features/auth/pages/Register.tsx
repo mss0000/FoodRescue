@@ -7,7 +7,6 @@ import { apiClient } from '../../../services/api-client';
 
 const ROLES = [
   { value: 'DONOR',                   label: ' Food Donor',                   hint: 'Restaurant, caterer, supermarket, or individual' },
-  { value: 'REGISTERED_ORGANISATION', label: ' Recipient Organisation',         hint: 'Shelter, orphanage, or community center' },
   { value: 'PUBLIC_USER',             label: ' Public Citizen',                hint: 'Claim free or low-cost surplus food' },
 ];
 
@@ -136,6 +135,19 @@ export default function Register() {
             {loading ? 'Creating account…' : 'Create Account'}
           </button>
         </form>
+
+        <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-center">
+          <p className="text-sm font-bold text-brand-900">Registering a recipient organisation?</p>
+          <p className="mt-1 text-xs text-slate-600">
+            Share your organisation details and tell us what food you need.
+          </p>
+          <Link
+            to="/register/organisation"
+            className="mt-3 inline-flex rounded-lg bg-brand-600 px-4 py-2 text-xs font-bold text-white transition hover:bg-brand-700"
+          >
+            Register as an organisation
+          </Link>
+        </div>
 
         <p className="text-center text-xs text-slate-500">
           Want to volunteer as a courier?{' '}

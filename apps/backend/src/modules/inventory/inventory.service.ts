@@ -69,7 +69,9 @@ export class InventoryService {
           allocatedQuantity: { increment: quantity },
           availableQuantity: { decrement: quantity },
           remainingQuantity: { decrement: quantity },
-          status: item.remainingQuantity - quantity <= 0 ? 'FULLY_ALLOCATED' : 'PARTIALLY_ALLOCATED',
+          status: Math.max(0, item.remainingQuantity - quantity) === 0
+            ? 'FULLY_ALLOCATED'
+            : 'PARTIALLY_ALLOCATED',
         },
       });
 

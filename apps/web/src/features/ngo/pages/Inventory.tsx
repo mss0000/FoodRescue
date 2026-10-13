@@ -102,7 +102,7 @@ export default function NgoInventory() {
                   <div className="flex items-center gap-2">
                     {item.remainingQuantity > 0 && (
                       <Link
-                        to="/ngo/allocations"
+                        to={`/ngo/allocations?item=${encodeURIComponent(item.id)}`}
                         className="px-3.5 py-1.5 rounded-xl bg-purple-600 hover:bg-purple-700 text-white text-xs font-bold flex items-center gap-1.5 shadow-xs transition"
                       >
                         <Sparkles className="w-3.5 h-3.5" /> Allocate
@@ -123,6 +123,7 @@ export default function NgoInventory() {
                   allocated={item.allocatedQuantity}
                   delivered={item.deliveredQuantity}
                   distributed={item.distributedQuantity}
+                  remaining={item.remainingQuantity}
                   unit={item.unit}
                 />
               </div>

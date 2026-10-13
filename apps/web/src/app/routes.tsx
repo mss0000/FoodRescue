@@ -6,6 +6,7 @@ import Landing from '../features/home/pages/Landing';
 import ImpactPage from '../features/reports/pages/Impact';
 import Login from '../features/auth/pages/Login';
 import Register from '../features/auth/pages/Register';
+import RecipientRegistration from '../features/auth/pages/RecipientRegistration';
 import VolunteerApplication from '../features/auth/pages/VolunteerApplication';
 import PasswordReset from '../features/auth/pages/PasswordReset';
 
@@ -42,6 +43,7 @@ export function AppRoutes() {
         <Route path="/marketplace" element={<Browse />} />
         <Route path="/login" element={<Login />} />
         <Route path="/register" element={<Register />} />
+        <Route path="/register/organisation" element={<RecipientRegistration />} />
         <Route path="/volunteer-application" element={<VolunteerApplication />} />
         <Route path="/password-reset" element={<PasswordReset />} />
 

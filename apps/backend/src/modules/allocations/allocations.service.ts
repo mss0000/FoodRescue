@@ -2,6 +2,7 @@ import { BadRequestException, Injectable, NotFoundException } from '@nestjs/comm
 import { PrismaService } from '../../database/prisma.service';
 import { InventoryService } from '../inventory/inventory.service';
 import { OrganisationsService } from '../organisations/organisations.service';
+import { organisationAcceptsFood, requestMatchesFood } from '../organisations/food-preferences';
 import { CreateAllocationDto } from './dto/create-allocation.dto';
 
 @Injectable()
@@ -26,6 +27,9 @@ export class AllocationsService {
       include: { donation: true },
     });
     if (!item) throw new NotFoundException('Inventory item not found');
+    if (!organisationAcceptsFood(org, item.donation.foodType, item.donation.category)) {
+      throw new BadRequestException('Organisation does not accept this food type or category');
+    }
 
     // Reserve quantity AND create the allocation/delivery in ONE transaction:
     // previously the reservation committed on its own, so any later failure left
@@ -46,6 +50,14 @@ export class AllocationsService {
         }
         if (req.inventoryItemId && req.inventoryItemId !== dto.inventoryItemId) {
           throw new BadRequestException('Allocation must use the food item selected in this request');
+        }
+        if (!requestMatchesFood(
+          req,
+          item.id,
+          item.donation.foodType,
+          item.donation.category,
+        )) {
+          throw new BadRequestException('Allocation does not match the food type or category requested');
         }
         const alreadyAllocated = req.allocations.reduce((sum, allocation) => sum + allocation.quantity, 0);
         if (Number(dto.quantity) + alreadyAllocated > req.quantity) {
@@ -128,8 +140,16 @@ export class AllocationsService {
     });
   }
 
-  listOpenRequests() {
-    return this.prisma.foodRequest.findMany({
+  async listOpenRequests(inventoryItemId?: string) {
+    const inventoryItem = inventoryItemId
+      ? await this.prisma.inventoryItem.findUnique({
+          where: { id: inventoryItemId },
+          include: { donation: true },
+        })
+      : null;
+    if (inventoryItemId && !inventoryItem) throw new NotFoundException('Inventory item not found');
+
+    const requests = await this.prisma.foodRequest.findMany({
       where: { status: { in: ['PENDING', 'PARTIALLY_FULFILLED'] } },
       include: {
         organisation: true,
@@ -140,13 +160,29 @@ export class AllocationsService {
         },
       },
       orderBy: { createdAt: 'asc' },
-    }).then((requests) => requests.map((request) => ({
+    });
+
+    return requests
+      .filter((request) => !inventoryItem || (
+        organisationAcceptsFood(
+          request.organisation,
+          inventoryItem.donation.foodType,
+          inventoryItem.donation.category,
+        )
+        && requestMatchesFood(
+          request,
+          inventoryItem.id,
+          inventoryItem.donation.foodType,
+          inventoryItem.donation.category,
+        )
+      ))
+      .map((request) => ({
       ...request,
       remainingQuantity: Math.max(
         0,
         request.quantity - request.allocations.reduce((sum, allocation) => sum + allocation.quantity, 0),
       ),
-    })));
+    }));
   }
 
   listForOrganisation(organisationId: string) {

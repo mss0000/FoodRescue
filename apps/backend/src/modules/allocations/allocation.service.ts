@@ -1,6 +1,7 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../database/prisma.service';
+import { organisationAcceptsFood, requestMatchesFood } from '../organisations/food-preferences';
 
 type OrganisationForScoring = Prisma.RegisteredOrganisationGetPayload<{
   include: {
@@ -46,7 +47,11 @@ export class AllocationService {
     const now = Date.now();
     const hoursToExpiry = Math.max(0, (new Date(item.expiryAt).getTime() - now) / (3600 * 1000));
 
-    const scored = organisations.map((org: OrganisationForScoring): SmartMatchResult => {
+    const compatibleOrganisations = organisations.filter((org) =>
+      organisationAcceptsFood(org, item.donation.foodType, item.donation.category),
+    );
+
+    const scored = compatibleOrganisations.map((org: OrganisationForScoring): SmartMatchResult => {
       let score = 40; // Base score
       const reasons: string[] = [];
 
@@ -64,11 +69,12 @@ export class AllocationService {
 
       // 2. Active Food Requests matching
       const matchingReq = org.foodRequests.find(
-        (r) =>
-          (!r.inventoryItemId || r.inventoryItemId === item.id) &&
-          (!r.foodType ||
-            r.foodType === item.donation.foodType ||
-            (r.category && r.category === item.donation.category)),
+        (r) => requestMatchesFood(
+          r,
+          item.id,
+          item.donation.foodType,
+          item.donation.category,
+        ),
       );
 
       if (matchingReq) {

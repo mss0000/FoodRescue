@@ -18,3 +18,24 @@ describe('InventoryRepository.findExpiringWithin', () => {
     expect(query.where.expiryAt.lte.getTime() - query.where.expiryAt.gt.getTime()).toBe(24 * 60 * 60_000);
   });
 });
+
+describe('InventoryRepository inventory statuses', () => {
+  it('does not report fully allocated while a remaining balance exists', async () => {
+    const findMany = jest.fn().mockResolvedValue([
+      {
+        id: 'item-1',
+        remainingQuantity: 12,
+        allocatedQuantity: 88,
+        status: 'FULLY_ALLOCATED',
+      },
+    ]);
+    const repository = new InventoryRepository({
+      inventoryItem: { findMany },
+    } as any);
+
+    const [item] = await repository.findAll();
+
+    expect(item.status).toBe('PARTIALLY_ALLOCATED');
+    expect(item.remainingQuantity).toBe(12);
+  });
+});

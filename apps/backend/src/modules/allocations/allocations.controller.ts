@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Param, Post, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, Param, Post, Query, UseGuards } from '@nestjs/common';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { RolesGuard } from '../../common/guards/roles.guard';
 import { Roles } from '../../common/decorators/roles.decorator';
@@ -31,8 +31,8 @@ export class AllocationsController {
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles(UserRole.CENTRAL_NGO, UserRole.PLATFORM_ADMIN)
   @Get('requests/open')
-  listOpenRequests() {
-    return this.allocationsService.listOpenRequests();
+  listOpenRequests(@Query('inventoryItemId') inventoryItemId?: string) {
+    return this.allocationsService.listOpenRequests(inventoryItemId);
   }
 
   @UseGuards(JwtAuthGuard, RolesGuard)

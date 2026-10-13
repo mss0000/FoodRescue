@@ -54,17 +54,23 @@ export class AuthService {
           },
         });
       } else if (dto.role === 'REGISTERED_ORGANISATION') {
-        if (ngo) {
-          await tx.registeredOrganisation.create({
-            data: {
-              userId: newUser.id,
-              ngoId: ngo.id,
-              name: dto.name,
-              contactPerson: dto.name,
-              address: 'Registered Address',
-            },
-          });
-        }
+        const recipientHub = ngo ?? await tx.centralNGO.create({ data: {} });
+
+        await tx.registeredOrganisation.create({
+          data: {
+            userId: newUser.id,
+            ngoId: recipientHub.id,
+            name: dto.name,
+            orgType: dto.orgType!,
+            contactPerson: dto.contactPerson!,
+            phone: dto.phone!,
+            address: dto.address!,
+            licenseInfo: dto.licenseInfo,
+            capacity: dto.capacity!,
+            acceptedFoodTypes: dto.acceptedFoodTypes!.join(','),
+            acceptedFoodCategories: dto.acceptedFoodCategories!.join(','),
+          },
+        });
       } else if (dto.role === 'PUBLIC_USER') {
         await tx.publicUserProfile.create({
           data: {

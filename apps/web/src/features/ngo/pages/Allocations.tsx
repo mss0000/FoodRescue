@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { apiClient } from '../../../services/api-client';
 import { useApiData } from '../../../hooks/useApiData';
 import { StatusBadge } from '../../../components/ui/StatusBadge';
@@ -15,7 +15,18 @@ import {
   ArrowRight
 } from 'lucide-react';
 
+const accepts = (stored: string | null | undefined, value: string, defaults: string[]) =>
+  (stored == null ? defaults : stored.split(',').map((entry) => entry.trim().toUpperCase()))
+    .includes(value.toUpperCase());
+
+const requestMatchesItem = (request: any, item: any) =>
+  (!request.inventoryItemId || request.inventoryItemId === item.id)
+  && (!request.foodType || request.foodType === item.donation?.foodType)
+  && (!request.category || request.category === item.donation?.category);
+
 export default function NgoAllocations() {
+  const [searchParams] = useSearchParams();
+  const requestedItemId = searchParams.get('item');
   const [selectedItem, setSelectedItem] = useState<any>(null);
   const [selectedRequest, setSelectedRequest] = useState<any>(null);
   const [suggestions, setSuggestions] = useState<any[]>([]);
@@ -43,18 +54,30 @@ export default function NgoAllocations() {
   );
   const inventory = data?.inventory ?? [];
   const requests = data?.requests ?? [];
-
-  const selectFirstItem = (items: any[]) => {
-    if (items.length > 0 && !selectedItem) {
-      handleSelectItem(items[0]);
-    }
-  };
+  const compatibleRequests = selectedItem
+    ? requests.filter((request) =>
+        accepts(request.organisation.acceptedFoodTypes, selectedItem.donation?.foodType, ['VEG', 'NON_VEG'])
+        && accepts(
+          request.organisation.acceptedFoodCategories,
+          selectedItem.donation?.category,
+          ['COOKED_MEALS', 'BAKERY', 'PRODUCE', 'PACKAGED_GOODS', 'DAIRY', 'BEVERAGES'],
+        )
+        && requestMatchesItem(request, selectedItem),
+      )
+    : requests;
 
   // Keep the panel in sync when data arrives from either source.
   React.useEffect(() => {
-    if (inventory?.length) selectFirstItem(inventory);
+    if (!inventory.length) return;
+    const requestedItem = requestedItemId
+      ? inventory.find((item) => item.id === requestedItemId)
+      : undefined;
+    const itemToSelect = requestedItem || (!selectedItem ? inventory[0] : undefined);
+    if (itemToSelect && selectedItem?.id !== itemToSelect.id) {
+      handleSelectItem(itemToSelect);
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [inventory]);
+  }, [inventory, requestedItemId, selectedItem?.id]);
 
   const handleSelectItem = async (item: any, request?: any) => {
     setSelectedItem(item);
@@ -147,15 +170,18 @@ export default function NgoAllocations() {
           <p className="text-xs text-slate-500 mt-1">Choose an open request to prepare an allocation to that recipient.</p>
         </div>
         <div className="divide-y divide-slate-100">
-          {requests.length === 0 ? (
-            <p className="p-5 text-xs text-slate-500">There are no open recipient requests.</p>
-          ) : requests.map((request) => {
+          {compatibleRequests.length === 0 ? (
+            <p className="p-5 text-xs text-slate-500">
+              {selectedItem
+                ? 'There are no open requests from organisations that accept this food type and category.'
+                : 'There are no open recipient requests.'}
+            </p>
+          ) : compatibleRequests.map((request) => {
             const requestedItem = request.inventoryItem
               ? inventory.find((item) => item.id === request.inventoryItem.id)
-              : inventory.find((item) =>
-                  (!request.foodType || item.donation?.foodType === request.foodType) &&
-                  (!request.category || item.donation?.category === request.category),
-                );
+              : selectedItem && requestMatchesItem(request, selectedItem)
+                ? selectedItem
+                : inventory.find((item) => requestMatchesItem(request, item));
             return (
               <div key={request.id} className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4">
                 <div>
