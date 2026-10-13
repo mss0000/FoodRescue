@@ -28,8 +28,17 @@ export class DonationsService {
   }
 
   async create(userIdOrDonorId: string, dto: CreateDonationDto) {
-    if (new Date(dto.expiryAt) <= new Date()) {
+    const availableFrom = dto.availableFrom ? new Date(dto.availableFrom) : null;
+    if (availableFrom && availableFrom < new Date()) {
+      throw new BadRequestException('Pickup availability must be now or a future date and time');
+    }
+
+    const expiryAt = new Date(dto.expiryAt);
+    if (expiryAt <= new Date()) {
       throw new BadRequestException('Expiry time must be in the future');
+    }
+    if (availableFrom && expiryAt <= availableFrom) {
+      throw new BadRequestException('Expiry time must be later than the available pickup time');
     }
 
     // Resolve DonorProfile

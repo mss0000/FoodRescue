@@ -12,6 +12,11 @@ import {
   Utensils 
 } from 'lucide-react';
 
+const toLocalDateTimeInput = (date: Date) => {
+  const localDate = new Date(date.getTime() - date.getTimezoneOffset() * 60000);
+  return localDate.toISOString().slice(0, 16);
+};
+
 export default function CreateDonation() {
   const navigate = useNavigate();
   const [form, setForm] = useState({
@@ -22,8 +27,8 @@ export default function CreateDonation() {
     numberOfServings: '',
     foodType: 'VEG' as 'VEG' | 'NON_VEG',
     description: '',
-    availableFrom: new Date().toISOString().slice(0, 16),
-    expiryAt: new Date(Date.now() + 4 * 3600000).toISOString().slice(0, 16),
+    availableFrom: toLocalDateTimeInput(new Date()),
+    expiryAt: toLocalDateTimeInput(new Date(Date.now() + 4 * 3600000)),
     pickupAddress: '',
     pickupInstructions: '',
     foodHandlingNotes: 'Store in temperature-controlled insulated container below 4°C or above 60°C.',
@@ -34,6 +39,15 @@ export default function CreateDonation() {
   const [uploading, setUploading] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const expiryBeforePickup = Boolean(
+    form.availableFrom &&
+    form.expiryAt &&
+    new Date(form.expiryAt).getTime() <= new Date(form.availableFrom).getTime(),
+  );
+  const pickupTimeInPast = Boolean(
+    form.availableFrom &&
+    new Date(form.availableFrom).getTime() < Date.now(),
+  );
 
   const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -59,15 +73,34 @@ export default function CreateDonation() {
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
+    if (pickupTimeInPast) {
+      setError('Pickup availability must be now or a future date and time.');
+      return;
+    }
+    if (expiryBeforePickup) {
+      setError('Expiry / Best Before must be later than the available pickup time.');
+      return;
+    }
     setSubmitting(true);
     setError(null);
 
     try {
       await donationService.create({
-        ...form,
+        foodName: form.foodName,
+        category: form.category,
+        description: form.description || undefined,
         quantity: Number(form.quantity),
+        unit: form.unit,
         numberOfServings: form.numberOfServings ? Number(form.numberOfServings) : Number(form.quantity),
-      } as any);
+        foodType: form.foodType,
+        availableFrom: new Date(form.availableFrom).toISOString(),
+        expiryAt: new Date(form.expiryAt).toISOString(),
+        pickupAddress: form.pickupAddress,
+        notes: form.pickupInstructions || undefined,
+        handlingInstructions: form.foodHandlingNotes || undefined,
+        isUrgent: form.isUrgent,
+        imageUrls: form.images,
+      });
       navigate('/donor');
     } catch (err: any) {
       setError(err?.response?.data?.message || 'Failed to submit donation.');
@@ -230,7 +263,11 @@ export default function CreateDonation() {
                   type="datetime-local"
                   required
                   value={form.availableFrom}
-                  onChange={(e) => setForm({ ...form, availableFrom: e.target.value })}
+                  onChange={(e) => setForm((previous) => ({ ...previous, availableFrom: e.target.value }))}
+                  min={toLocalDateTimeInput(new Date())}
+                  aria-invalid={pickupTimeInPast}
+                  aria-describedby={pickupTimeInPast ? 'pickup-time-error' : undefined}
+                  max={form.expiryAt || undefined}
                   className="w-full px-3.5 py-2 border border-slate-300 rounded-xl text-sm focus:ring-2 focus:ring-brand-500 focus:outline-hidden"
                 />
               </div>
@@ -241,11 +278,25 @@ export default function CreateDonation() {
                   type="datetime-local"
                   required
                   value={form.expiryAt}
-                  onChange={(e) => setForm({ ...form, expiryAt: e.target.value })}
+                  onChange={(e) => setForm((previous) => ({ ...previous, expiryAt: e.target.value }))}
+                  min={form.availableFrom || undefined}
+                  aria-invalid={expiryBeforePickup}
+                  aria-describedby={expiryBeforePickup ? 'expiry-pickup-error' : undefined}
                   className="w-full px-3.5 py-2 border border-slate-300 rounded-xl text-sm focus:ring-2 focus:ring-brand-500 focus:outline-hidden"
                 />
               </div>
             </div>
+
+            {pickupTimeInPast && (
+              <p id="pickup-time-error" role="alert" className="text-xs font-semibold text-rose-700">
+                Pickup availability must be now or a future date and time.
+              </p>
+            )}
+            {expiryBeforePickup && (
+              <p id="expiry-pickup-error" role="alert" className="text-xs font-semibold text-rose-700">
+                Expiry / Best Before must be later than the available pickup time.
+              </p>
+            )}
 
             <label className="flex items-center gap-2 p-3 bg-amber-50 rounded-xl border border-amber-200 cursor-pointer">
               <input
@@ -311,7 +362,7 @@ export default function CreateDonation() {
 
           <button
             type="submit"
-            disabled={submitting}
+            disabled={submitting || pickupTimeInPast || expiryBeforePickup}
             className="w-full py-3.5 rounded-xl bg-brand-600 hover:bg-brand-700 text-white font-bold text-sm shadow-md transition disabled:opacity-50"
           >
             {submitting ? 'Submitting to Central NGO...' : 'Submit Food Donation'}

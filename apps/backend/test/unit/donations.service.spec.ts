@@ -30,6 +30,36 @@ describe('DonationsService.create', () => {
     ).rejects.toBeInstanceOf(BadRequestException);
     expect(donationsRepo.create).not.toHaveBeenCalled();
   });
+
+  it('rejects a donation that expires before it is available for pickup', async () => {
+    const { service, donationsRepo } = makeService();
+    const availableFrom = new Date(Date.now() + 2 * 60 * 60 * 1000);
+    const expiryAt = new Date(availableFrom.getTime() - 60 * 1000);
+
+    await expect(
+      service.create('donor-1', {
+        availableFrom: availableFrom.toISOString(),
+        expiryAt: expiryAt.toISOString(),
+      } as any),
+    ).rejects.toMatchObject({
+      message: 'Expiry time must be later than the available pickup time',
+    });
+    expect(donationsRepo.create).not.toHaveBeenCalled();
+  });
+
+  it('rejects a donation whose pickup availability is in the past', async () => {
+    const { service, donationsRepo } = makeService();
+
+    await expect(
+      service.create('donor-1', {
+        availableFrom: new Date(Date.now() - 60 * 1000).toISOString(),
+        expiryAt: new Date(Date.now() + 60 * 60 * 1000).toISOString(),
+      } as any),
+    ).rejects.toMatchObject({
+      message: 'Pickup availability must be now or a future date and time',
+    });
+    expect(donationsRepo.create).not.toHaveBeenCalled();
+  });
 });
 
 describe('DonationsService.update', () => {

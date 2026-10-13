@@ -24,7 +24,9 @@ export class DonationsRepository {
         preparedAt: dto.preparedAt ? new Date(dto.preparedAt) : undefined,
         expiryAt: new Date(dto.expiryAt),
         pickupAddress: dto.pickupAddress,
-        pickupAvailability: dto.pickupAvailability || 'Available immediately',
+        pickupAvailability: dto.availableFrom
+          ? new Date(dto.availableFrom).toISOString()
+          : dto.pickupAvailability || 'Available immediately',
         handlingInstructions: dto.handlingInstructions || 'REFRIGERATE',
         notes: dto.notes,
         isUrgent: dto.isUrgent || false,

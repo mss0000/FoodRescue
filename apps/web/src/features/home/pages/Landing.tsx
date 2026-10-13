@@ -130,7 +130,7 @@ export default function Landing() {
             <h2 className="text-2xl sm:text-3xl font-bold text-slate-900 mt-1">Built for Every Participant</h2>
           </div>
           <p className="text-sm text-slate-500 max-w-md">
-            Test any stakeholder role with one click using the demo bar at the top or quick links below.
+            Choose a portal below and sign in with an account for that role. New volunteers can apply for NGO approval.
           </p>
         </div>
 

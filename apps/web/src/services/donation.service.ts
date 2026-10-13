@@ -7,9 +7,15 @@ export interface CreateDonationPayload {
   quantity: number;
   unit: string;
   foodType: 'VEG' | 'NON_VEG';
+  description?: string;
+  numberOfServings?: number;
   availableFrom: string;
   expiryAt: string;
   pickupAddress: string;
+  pickupInstructions?: string;
+  handlingInstructions?: string;
+  isUrgent?: boolean;
+  imageUrls?: string[];
   pickupLat?: number;
   pickupLng?: number;
   notes?: string;

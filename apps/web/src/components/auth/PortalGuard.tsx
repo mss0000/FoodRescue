@@ -10,7 +10,15 @@ interface PortalGuardProps {
 }
 
 export function PortalGuard({ children, requiredRole, portalName }: PortalGuardProps) {
-  const { user } = useAuth();
+  const { user, loading } = useAuth();
+
+  if (loading) {
+    return (
+      <section role="status" className="max-w-xl mx-auto my-12 rounded-3xl border border-slate-200 bg-white p-8 text-center shadow-sm">
+        <p className="text-sm text-slate-600">Verifying your sign-in…</p>
+      </section>
+    );
+  }
 
   if (user?.role === requiredRole) {
     return <>{children}</>;
