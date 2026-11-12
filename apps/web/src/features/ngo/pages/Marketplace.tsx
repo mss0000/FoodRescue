@@ -23,7 +23,7 @@ export default function NgoMarketplace() {
   });
   const [submitting, setSubmitting] = useState(false);
 
-  const { data } = useApiData<{ listings: any[]; inventory: any[] }>(
+  const { data, reload } = useApiData<{ listings: any[]; inventory: any[] }>(
     async () => {
       const [listRes, invRes] = await Promise.all([
         apiClient.get('/public-listings'),
@@ -65,6 +65,7 @@ export default function NgoMarketplace() {
       setSubmitting(false);
       return;
     }
+    await reload();
     setIsPublishModalOpen(false);
     setSubmitting(false);
   };

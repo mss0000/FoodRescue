@@ -91,6 +91,8 @@ CREATE TABLE registered_organisations (
     address VARCHAR(255) NOT NULL,
     license_info VARCHAR(255),
     capacity INT NOT NULL DEFAULT 50,
+    accepted_food_types VARCHAR(100) NOT NULL DEFAULT 'VEG,NON_VEG',
+    accepted_food_categories VARCHAR(255) NOT NULL DEFAULT 'COOKED_MEALS,BAKERY,PRODUCE,PACKAGED_GOODS,DAIRY,BEVERAGES',
     verification_status VARCHAR(50) NOT NULL DEFAULT 'PENDING', -- PENDING, APPROVED, REJECTED, SUSPENDED
     created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE SET NULL,
@@ -214,6 +216,7 @@ CREATE TABLE inventory_transactions (
 CREATE TABLE food_requests (
     id VARCHAR(36) PRIMARY KEY,
     organisation_id VARCHAR(36) NOT NULL,
+    inventory_item_id VARCHAR(36),
     food_type VARCHAR(20), -- VEG, NON_VEG
     category VARCHAR(50),
     quantity DECIMAL(10,2) NOT NULL,
@@ -225,6 +228,8 @@ CREATE TABLE food_requests (
     status VARCHAR(50) NOT NULL DEFAULT 'PENDING', -- PENDING, PARTIALLY_FULFILLED, FULFILLED, CANCELLED
     created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     FOREIGN KEY (organisation_id) REFERENCES registered_organisations(id) ON DELETE CASCADE,
+    FOREIGN KEY (inventory_item_id) REFERENCES inventory_items(id) ON DELETE SET NULL,
+    INDEX idx_req_inventory (inventory_item_id),
     INDEX idx_req_status (status)
 ) ENGINE=InnoDB;
 
@@ -390,4 +395,3 @@ CREATE TABLE audit_logs (
     FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE SET NULL,
     INDEX idx_audit_entity (entity, entity_id)
 ) ENGINE=InnoDB;
-

@@ -85,6 +85,8 @@ model RegisteredOrganisation {
   address            String
   licenseInfo        String?
   capacity           Int                @default(50)
+  acceptedFoodTypes  String             @default("VEG,NON_VEG")
+  acceptedFoodCategories String          @default("COOKED_MEALS,BAKERY,PRODUCE,PACKAGED_GOODS,DAIRY,BEVERAGES")
   verificationStatus String             @default("PENDING")
   createdAt          DateTime           @default(now())
 
@@ -191,6 +193,7 @@ model InventoryItem {
 
   transactions  InventoryTransaction[]
   allocations   FoodAllocation[]
+  foodRequests  FoodRequest[]
   publicListing PublicListing?
 }
 
@@ -209,6 +212,8 @@ model FoodRequest {
   id                     String                 @id @default(uuid())
   organisationId         String
   organisation           RegisteredOrganisation @relation(fields: [organisationId], references: [id], onDelete: Cascade)
+  inventoryItemId        String?
+  inventoryItem          InventoryItem?          @relation(fields: [inventoryItemId], references: [id], onDelete: SetNull)
   foodType               String?                @default("VEG")
   category               String?
   quantity               Float
@@ -377,4 +382,3 @@ model AuditLog {
   details   String?  @db.Text
   createdAt DateTime @default(now())
 }
-

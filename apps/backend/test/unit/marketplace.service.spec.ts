@@ -127,6 +127,26 @@ describe('MarketplaceService.claim', () => {
 });
 
 describe('MarketplaceService.publish', () => {
+  it('publishes under the actual Central NGO database ID', async () => {
+    const prisma = {
+      centralNGO: { findFirst: jest.fn().mockResolvedValue({ id: 'actual-ngo-id' }) },
+    };
+    const service = new MarketplaceService(prisma as any);
+    const publish = jest.spyOn(service, 'publish').mockResolvedValue({ id: 'listing-1' } as any);
+    const data = {
+      inventoryItemId: 'inv-1',
+      title: 'Surplus meals',
+      mode: 'FREE' as const,
+      quantity: 5,
+      availableUntil: new Date(Date.now() + 86_400_000).toISOString(),
+    };
+
+    await service.publishForCurrentNgo(data, 'publisher-1');
+
+    expect(prisma.centralNGO.findFirst).toHaveBeenCalledWith({ select: { id: true } });
+    expect(publish).toHaveBeenCalledWith('actual-ngo-id', data, 'publisher-1');
+  });
+
   it('rejects LOW_COST listings without a positive pricePerUnit', async () => {
     const { service, prisma } = makeService({});
 

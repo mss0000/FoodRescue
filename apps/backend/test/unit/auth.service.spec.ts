@@ -157,6 +157,58 @@ describe('AuthService', () => {
       expect(tx.user.create.mock.calls[0][0].data.email).toBe('donor@example.com');
     });
 
+    it('creates a recipient profile with food preferences without raising a food request', async () => {
+      authRepository.findByEmailOrPhone.mockResolvedValue(null);
+      const createdUser = {
+        id: 'org-user-1',
+        name: 'Sunshine Community Kitchen',
+        email: 'kitchen@example.com',
+        role: 'REGISTERED_ORGANISATION',
+        passwordHash: 'bcrypt-hash',
+      };
+      const organisation = { id: 'organisation-1', name: createdUser.name };
+      const tx = {
+        user: { create: jest.fn().mockResolvedValue(createdUser) },
+        centralNGO: {
+          findFirst: jest.fn().mockResolvedValue(null),
+          create: jest.fn().mockResolvedValue({ id: 'ngo-1' }),
+        },
+        registeredOrganisation: { create: jest.fn().mockResolvedValue(organisation) },
+      };
+      prisma.$transaction.mockImplementation(async (callback: any) => callback(tx));
+      const dto: RegisterDto = {
+        name: createdUser.name,
+        email: createdUser.email,
+        password: 'supersecret123',
+        role: 'REGISTERED_ORGANISATION' as any,
+        orgType: 'COMMUNITY_CENTRE',
+        contactPerson: 'Taylor Green',
+        phone: '+1 555 0100',
+        address: '12 Main Street',
+        capacity: 80,
+        acceptedFoodTypes: ['VEG'],
+        acceptedFoodCategories: ['COOKED_MEALS', 'PRODUCE'],
+      };
+
+      await service.register(dto);
+
+      expect(tx.registeredOrganisation.create).toHaveBeenCalledWith({
+        data: expect.objectContaining({
+          userId: createdUser.id,
+          ngoId: 'ngo-1',
+          name: createdUser.name,
+          orgType: dto.orgType,
+          contactPerson: dto.contactPerson,
+          phone: dto.phone,
+          address: dto.address,
+          capacity: dto.capacity,
+          acceptedFoodTypes: 'VEG',
+          acceptedFoodCategories: 'COOKED_MEALS,PRODUCE',
+        }),
+      });
+      expect(tx.centralNGO.create).toHaveBeenCalledWith({ data: {} });
+    });
+
     it('hashes the password with bcrypt (never stored in plain text)', async () => {
       authRepository.findByEmailOrPhone.mockResolvedValue(null);
       const tx = {

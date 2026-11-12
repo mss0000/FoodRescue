@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { apiClient } from '../../../services/api-client';
 import { useApiData } from '../../../hooks/useApiData';
 import { StatusBadge } from '../../../components/ui/StatusBadge';
@@ -15,8 +15,20 @@ import {
   ArrowRight
 } from 'lucide-react';
 
+const accepts = (stored: string | null | undefined, value: string, defaults: string[]) =>
+  (stored == null ? defaults : stored.split(',').map((entry) => entry.trim().toUpperCase()))
+    .includes(value.toUpperCase());
+
+const requestMatchesItem = (request: any, item: any) =>
+  (!request.inventoryItemId || request.inventoryItemId === item.id)
+  && (!request.foodType || request.foodType === item.donation?.foodType)
+  && (!request.category || request.category === item.donation?.category);
+
 export default function NgoAllocations() {
+  const [searchParams] = useSearchParams();
+  const requestedItemId = searchParams.get('item');
   const [selectedItem, setSelectedItem] = useState<any>(null);
+  const [selectedRequest, setSelectedRequest] = useState<any>(null);
   const [suggestions, setSuggestions] = useState<any[]>([]);
   const [loadingSuggestions, setLoadingSuggestions] = useState(false);
   const [allocationForm, setAllocationForm] = useState({
@@ -28,37 +40,72 @@ export default function NgoAllocations() {
   const [submitting, setSubmitting] = useState(false);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
 
-  const { data: inventory } = useApiData<any[]>(
-    async () => ((await apiClient.get('/inventory')).data || []).filter((i: any) => i.remainingQuantity > 0),
+  const { data, reload } = useApiData<{ inventory: any[]; requests: any[] }>(
+    async () => {
+      const [inventoryResponse, requestsResponse] = await Promise.all([
+        apiClient.get('/inventory?availableOnly=true'),
+        apiClient.get('/allocations/requests/open'),
+      ]);
+      return {
+        inventory: (inventoryResponse.data || []).filter((item: any) => item.remainingQuantity > 0),
+        requests: requestsResponse.data || [],
+      };
+    },
   );
-
-  const selectFirstItem = (items: any[]) => {
-    if (items.length > 0 && !selectedItem) {
-      handleSelectItem(items[0]);
-    }
-  };
+  const inventory = data?.inventory ?? [];
+  const requests = data?.requests ?? [];
+  const compatibleRequests = selectedItem
+    ? requests.filter((request) =>
+        accepts(request.organisation.acceptedFoodTypes, selectedItem.donation?.foodType, ['VEG', 'NON_VEG'])
+        && accepts(
+          request.organisation.acceptedFoodCategories,
+          selectedItem.donation?.category,
+          ['COOKED_MEALS', 'BAKERY', 'PRODUCE', 'PACKAGED_GOODS', 'DAIRY', 'BEVERAGES'],
+        )
+        && requestMatchesItem(request, selectedItem),
+      )
+    : requests;
 
   // Keep the panel in sync when data arrives from either source.
   React.useEffect(() => {
-    if (inventory?.length) selectFirstItem(inventory);
+    if (!inventory.length) return;
+    const requestedItem = requestedItemId
+      ? inventory.find((item) => item.id === requestedItemId)
+      : undefined;
+    const itemToSelect = requestedItem || (!selectedItem ? inventory[0] : undefined);
+    if (itemToSelect && selectedItem?.id !== itemToSelect.id) {
+      handleSelectItem(itemToSelect);
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [inventory]);
+  }, [inventory, requestedItemId, selectedItem?.id]);
 
-  const handleSelectItem = async (item: any) => {
+  const handleSelectItem = async (item: any, request?: any) => {
     setSelectedItem(item);
+    setSelectedRequest(request || null);
     setLoadingSuggestions(true);
     setSuccessMsg(null);
     try {
       const suggestions = (await apiClient.get(`/allocations/suggest/${item.id}`)).data || [];
       setSuggestions(suggestions);
-      if (suggestions.length > 0) {
+      if (request) {
+        const match = suggestions.find((suggestion: any) => suggestion.organisation.id === request.organisationId);
+        const requestedRemaining = request.remainingQuantity ?? request.quantity;
+        setAllocationForm({
+          organisationId: request.organisationId,
+          quantity: String(Math.min(item.remainingQuantity, requestedRemaining)),
+          requestId: request.id,
+          matchScore: match?.score || 0,
+        });
+      } else if (suggestions.length > 0) {
         const top = suggestions[0];
         setAllocationForm({
-          organisationId: top.organisationId,
+          organisationId: top.organisation.id,
           quantity: String(Math.min(item.remainingQuantity, top.recommendedQuantity || item.remainingQuantity)),
-          requestId: top.requestId || '',
-          matchScore: top.matchScore || 85,
+          requestId: top.matchedRequest?.id || '',
+          matchScore: top.score,
         });
+      } else {
+        setAllocationForm({ organisationId: '', quantity: '', requestId: '', matchScore: 0 });
       }
     } catch {
       alert('Could not load allocation suggestions. Please try again.');
@@ -86,6 +133,11 @@ export default function NgoAllocations() {
     }
     setSuccessMsg(`Successfully allocated ${allocationForm.quantity} ${selectedItem.unit} and created Delivery Task!`);
     setSubmitting(false);
+    setSelectedItem(null);
+    setSelectedRequest(null);
+    setSuggestions([]);
+    setAllocationForm({ organisationId: '', quantity: '', requestId: '', matchScore: 0 });
+    await reload();
   };
 
   return (
@@ -111,6 +163,54 @@ export default function NgoAllocations() {
           {successMsg}
         </div>
       )}
+
+      <section className="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
+        <div className="p-5 bg-slate-50 border-b border-slate-100">
+          <h2 className="text-sm font-bold uppercase tracking-wider text-slate-900">Recipient Food Requests</h2>
+          <p className="text-xs text-slate-500 mt-1">Choose an open request to prepare an allocation to that recipient.</p>
+        </div>
+        <div className="divide-y divide-slate-100">
+          {compatibleRequests.length === 0 ? (
+            <p className="p-5 text-xs text-slate-500">
+              {selectedItem
+                ? 'There are no open requests from organisations that accept this food type and category.'
+                : 'There are no open recipient requests.'}
+            </p>
+          ) : compatibleRequests.map((request) => {
+            const requestedItem = request.inventoryItem
+              ? inventory.find((item) => item.id === request.inventoryItem.id)
+              : selectedItem && requestMatchesItem(request, selectedItem)
+                ? selectedItem
+                : inventory.find((item) => requestMatchesItem(request, item));
+            return (
+              <div key={request.id} className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4">
+                <div>
+                  <p className="font-semibold text-sm text-slate-900">{request.organisation.name}</p>
+                  <p className="text-xs text-slate-600 mt-0.5">
+                    Wants {request.remainingQuantity} {request.unit}
+                    {request.inventoryItem?.donation?.foodName
+                      ? ` of ${request.inventoryItem.donation.foodName}`
+                      : ` of ${request.foodType || 'matching'} food`}
+                  </p>
+                  <p className="text-[11px] text-slate-500 mt-1">
+                    <StatusBadge status={request.priority} size="sm" />{' '}
+                    <span className="ml-1">Request status: {request.status}</span>
+                    {request.specialNotes ? ` · ${request.specialNotes}` : ''}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  disabled={!requestedItem || !request.remainingQuantity}
+                  onClick={() => requestedItem && handleSelectItem(requestedItem, request)}
+                  className="shrink-0 rounded-lg bg-purple-600 px-4 py-2 text-xs font-bold text-white hover:bg-purple-700 disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  {requestedItem ? 'Prepare allocation' : 'No matching food available'}
+                </button>
+              </div>
+            );
+          })}
+        </div>
+      </section>
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         {/* Left Column: Select Inventory Item */}
@@ -167,17 +267,18 @@ export default function NgoAllocations() {
               <div className="space-y-3">
                 {suggestions.map((sug, idx) => (
                   <div
-                    key={sug.organisationId}
+                    key={sug.organisation.id}
                     onClick={() => {
+                      if (selectedRequest) return;
                       setAllocationForm({
-                        organisationId: sug.organisationId,
+                        organisationId: sug.organisation.id,
                         quantity: String(Math.min(selectedItem?.remainingQuantity || 0, sug.recommendedQuantity || selectedItem?.remainingQuantity)),
-                        requestId: sug.requestId || '',
-                        matchScore: sug.matchScore,
+                        requestId: sug.matchedRequest?.id || '',
+                        matchScore: sug.score,
                       });
                     }}
-                    className={`p-4 rounded-xl border cursor-pointer transition ${
-                      allocationForm.organisationId === sug.organisationId
+                    className={`p-4 rounded-xl border ${selectedRequest ? 'cursor-default' : 'cursor-pointer'} transition ${
+                      allocationForm.organisationId === sug.organisation.id
                         ? 'bg-purple-50/60 border-purple-400 ring-2 ring-purple-100'
                         : 'bg-slate-50/70 border-slate-200 hover:border-slate-300'
                     }`}
@@ -187,10 +288,10 @@ export default function NgoAllocations() {
                         <span className="w-5 h-5 rounded-full bg-purple-100 text-purple-800 text-[10px] font-bold flex items-center justify-center">
                           #{idx + 1}
                         </span>
-                        <h3 className="font-bold text-sm text-slate-900">{sug.name}</h3>
+                        <h3 className="font-bold text-sm text-slate-900">{sug.organisation.name}</h3>
                       </div>
                       <span className="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 font-bold text-xs">
-                        {sug.matchScore}% Match
+                        {sug.score}% Match
                       </span>
                     </div>
 
@@ -218,9 +319,9 @@ export default function NgoAllocations() {
                       type="number"
                       required
                       min="1"
-                      max={selectedItem.remainingQuantity}
+                      max={Math.min(selectedItem.remainingQuantity, selectedRequest?.remainingQuantity ?? selectedItem.remainingQuantity)}
                       value={allocationForm.quantity}
-                      onChange={(e) => setAllocationForm({ ...form => ({ ...form, quantity: e.target.value }) })}
+                      onChange={(e) => setAllocationForm((form) => ({ ...form, quantity: e.target.value }))}
                       className="w-full px-3.5 py-2 border border-slate-300 rounded-xl text-sm focus:ring-2 focus:ring-purple-500 focus:outline-hidden"
                     />
                     <span className="text-[10px] text-slate-400 mt-1 block">

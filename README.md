@@ -34,8 +34,8 @@ A centralized food rescue and redistribution web platform designed to eliminate 
      - Beneficiary capacity & headcounts (+15 pts)
      - Nutritional/dietary compatibility (+5 pts)
 
-4. **1-Click Demo Switcher Bar**:
-   - Instant role switching on the top navigation bar to test all 6 stakeholder experiences with pre-seeded demo accounts.
+4. **Role-Based Portal Access**:
+   - Stakeholders use their own registered accounts to access the portals allowed for their role.
 
 ---
 
@@ -90,49 +90,16 @@ npm --prefix apps/web run dev
 
 ---
 
-## 🧪 Demo Mode vs. Live Mode
+## 🔐 Accounts and administrator access
 
-SharePlate has two mutually exclusive data modes, toggled from the navbar:
+This application uses live accounts and data from the configured database. There
+is no demo mode, demo account switcher, or one-click role login. Create an account
+from the registration page for the supported public roles, or sign in with an
+account that already exists in the database. Volunteer accounts must be submitted
+as applications and approved by the NGO before they can take delivery tasks.
 
-| | **Demo Mode** (on) | **Live Mode** (off) |
-|---|---|---|
-| Data source | Fabricated fixtures in `apps/web/src/lib/demo-data.ts` | Real rows from the database |
-| API calls | None — screens render locally | Every screen queries `/api/*` |
-| Purpose | Demos & presentations | Running the actual system |
-
-- **Picking a demo account switches demo mode on automatically.**
-- Demo mode is **not persisted** — it lives in React state only, so restarting the
-  backend (or reloading the page) reverts it to the demo default.
-- In live mode **no made-up values are ever rendered**: a failed request shows an
-  error, never a fallback fixture.
-- `useDemoData` (`apps/web/src/hooks/useDemoData.ts`) is the single place this
-  rule is enforced, so new screens cannot accidentally leak demo data.
-
-### Demo Personas
-
-Selecting any of these signs you in **and** enables demo mode. They can also be
-reached from the 1-click role switcher bar at the top of the UI.
-
-| Role | Email | Name / Organisation |
-|---|---|---|
-| **Central NGO** | `ngo@shareplate.org` | Marcus Sterling (Lead Coordinator) |
-| **Donor** | `donor@bistro.com` | Chef Antonio Rossi (Green Garden Bistro) |
-| **Registered Org** | `org@sunshine.org` | Sister Mary Teresa (Sunshine Children's Home) |
-| **Volunteer** | `volunteer@rivera.com` | Alex Rivera (Van Courier) |
-| **Public User** | `public@user.com` | Elena Gomez |
-
-### 🔐 Administrator sign-in (Live Mode only)
-
-`PLATFORM_ADMIN` is deliberately **not** a demo persona — administrators mutate
-real records, so they can never be impersonated by a demo shortcut.
-
-1. Toggle **demo mode off** (navbar → *Exit Demo*).
-2. A dedicated *Administrator sign-in* panel appears on `/login`.
-3. Sign in with real credentials (`admin@shareplate.org`, password `password123`
-   after seeding).
-
-The panel validates the role after authentication and refuses non-admin accounts
-rather than silently dropping them into the normal portal.
+Administrator access requires a real `PLATFORM_ADMIN` account provisioned in the
+database. The admin portal is not available through public registration.
 
 The live admin directory covers accounts across all stakeholder roles and exposes
 their associated profile details and recorded operational activity. Admins can edit
@@ -148,19 +115,9 @@ issues a one-time code that expires after 30 minutes, and must share it through 
 verified private channel after independently verifying the user's identity. Reset requests, issuance, and completion are recorded in
 the audit trail; the code and password are not logged or stored in plaintext.
 
-> **Enabling the demo switcher**
-> Demo sign-in needs demo auth switched on for both apps:
-> - `apps/backend/.env` → `ENABLE_DEMO_AUTH="true"`
-> - `apps/web/.env` → `VITE_ENABLE_DEMO_MODE="true"` (unset also works in `vite dev`)
->
-> Leave `ENABLE_DEMO_AUTH="false"` in any shared or production deployment:
-> `POST /api/auth/quick-login` is a public endpoint that issues a real JWT for the
-> seeded user of the requested role. It never falls back to an arbitrary account,
-> returns `403` unless the flag is explicitly `"true"`, and rejects
-> `PLATFORM_ADMIN`.
->
-> If a role returns `404 No demo account found`, the database is not seeded — run
-> `npm --prefix apps/backend run seed`.
+The seed script is for disposable development data only. It deletes existing
+application records before recreating demo fixtures; do not run it against a
+database whose records need to be kept.
 
 ---
 
@@ -169,6 +126,9 @@ the audit trail; the code and password are not logged or stored in plaintext.
 - `GET /api/reports/impact` — Platform-wide food rescue KPIs, distribution & utilization rates, CO2/water offsets.
 - `GET /api/reports/traceability/:donationId` — Complete chronological lifecycle graph and audit ledger for any donation.
 - `GET /api/inventory` — Real-time inventory ledger with remaining/allocated/delivered quantities.
+- `GET /api/organisations/available-food` — Approved recipient organisations can view unallocated, unexpired food.
+- `POST /api/organisations/:id/requirements` — Submit a general food request or request an available item with `inventoryItemId`.
+- `GET /api/allocations/requests/open` — NGO staff queue of open food requests with remaining requested quantities.
 - `GET /api/allocations/suggest/:inventoryItemId` — Scored organisation candidate rankings from the Smart Allocation Engine.
 - `POST /api/allocations` — Create allocation, reserve stock, and automatically dispatch delivery task.
 - `POST /api/deliveries/:id/proof` — Upload digital proof of delivery and timestamp handover.

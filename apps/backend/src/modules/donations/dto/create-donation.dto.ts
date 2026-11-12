@@ -1,4 +1,4 @@
-import { IsBoolean, IsDateString, IsNumber, IsOptional, IsString, Min } from 'class-validator';
+import { IsArray, IsBoolean, IsDateString, IsNumber, IsOptional, IsString, Min } from 'class-validator';
 
 export class CreateDonationDto {
   @IsString() foodName: string;
@@ -13,10 +13,11 @@ export class CreateDonationDto {
   @IsDateString() expiryAt: string;
 
   @IsString() pickupAddress: string;
+  @IsOptional() @IsDateString() availableFrom?: string;
   @IsOptional() @IsString() pickupAvailability?: string;
   @IsOptional() @IsString() handlingInstructions?: string;
   @IsOptional() @IsString() notes?: string;
   @IsOptional() @IsBoolean() isUrgent?: boolean;
   @IsOptional() @IsString() urgencyLevel?: string;
-  @IsOptional() imageUrls?: string[];
+  @IsOptional() @IsArray() @IsString({ each: true }) imageUrls?: string[];
 }

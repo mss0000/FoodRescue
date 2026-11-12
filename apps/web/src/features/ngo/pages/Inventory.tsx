@@ -15,7 +15,10 @@ export default function NgoInventory() {
 
   const now = new Date().getTime();
   const displayedItems = filterExpiring
-    ? items.filter((i) => new Date(i.expiryAt).getTime() - now < 86400000 && i.remainingQuantity > 0)
+    ? items.filter((i) => {
+        const timeUntilExpiry = new Date(i.expiryAt).getTime() - now;
+        return timeUntilExpiry >= 0 && timeUntilExpiry < 86400000 && i.remainingQuantity > 0;
+      })
     : items;
 
   return (
@@ -70,7 +73,8 @@ export default function NgoInventory() {
           </div>
         ) : (
           displayedItems.map((item) => {
-            const isUrgent = new Date(item.expiryAt).getTime() - now < 10800000; // < 3h
+            const timeUntilExpiry = new Date(item.expiryAt).getTime() - now;
+            const isUrgent = timeUntilExpiry >= 0 && timeUntilExpiry < 10800000; // < 3h
             return (
               <div
                 key={item.id}
@@ -96,12 +100,14 @@ export default function NgoInventory() {
                   </div>
 
                   <div className="flex items-center gap-2">
-                    <Link
-                      to="/ngo/allocations"
-                      className="px-3.5 py-1.5 rounded-xl bg-purple-600 hover:bg-purple-700 text-white text-xs font-bold flex items-center gap-1.5 shadow-xs transition"
-                    >
-                      <Sparkles className="w-3.5 h-3.5" /> Allocate
-                    </Link>
+                    {item.remainingQuantity > 0 && (
+                      <Link
+                        to={`/ngo/allocations?item=${encodeURIComponent(item.id)}`}
+                        className="px-3.5 py-1.5 rounded-xl bg-purple-600 hover:bg-purple-700 text-white text-xs font-bold flex items-center gap-1.5 shadow-xs transition"
+                      >
+                        <Sparkles className="w-3.5 h-3.5" /> Allocate
+                      </Link>
+                    )}
                     <Link
                       to="/ngo/marketplace"
                       className="px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold flex items-center gap-1.5 transition"
@@ -117,6 +123,7 @@ export default function NgoInventory() {
                   allocated={item.allocatedQuantity}
                   delivered={item.deliveredQuantity}
                   distributed={item.distributedQuantity}
+                  remaining={item.remainingQuantity}
                   unit={item.unit}
                 />
               </div>

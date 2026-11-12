@@ -5,6 +5,7 @@ interface QuantityBarProps {
   allocated?: number;
   delivered?: number;
   distributed?: number;
+  remaining?: number;
   unit: string;
 }
 
@@ -13,13 +14,14 @@ export const QuantityBar: React.FC<QuantityBarProps> = ({
   allocated = 0,
   delivered = 0,
   distributed = 0,
+  remaining,
   unit,
 }) => {
   const safeTotal = total > 0 ? total : 1;
   const distPercent = Math.min(100, (distributed / safeTotal) * 100);
   const delivPercent = Math.min(100 - distPercent, ((delivered - distributed) / safeTotal) * 100);
   const allocPercent = Math.min(100 - distPercent - delivPercent, ((allocated - delivered) / safeTotal) * 100);
-  const remaining = Math.max(0, total - allocated);
+  const remainingQuantity = remaining ?? Math.max(0, total - allocated);
 
   return (
     <div className="w-full">
@@ -28,7 +30,7 @@ export const QuantityBar: React.FC<QuantityBarProps> = ({
           <strong className="text-slate-900">{total}</strong> {unit} total
         </span>
         <span className="text-slate-500">
-          Remaining: <strong className="text-emerald-700">{remaining} {unit}</strong>
+          Remaining: <strong className="text-emerald-700">{remainingQuantity} {unit}</strong>
         </span>
       </div>
       <div className="h-3 w-full bg-slate-100 rounded-full overflow-hidden flex shadow-inner">
@@ -65,7 +67,7 @@ export const QuantityBar: React.FC<QuantityBarProps> = ({
           <span className="w-2.5 h-2.5 rounded-xs bg-amber-400 inline-block" /> Allocated ({allocated})
         </span>
         <span className="flex items-center gap-1">
-          <span className="w-2.5 h-2.5 rounded-xs bg-slate-200 inline-block" /> Remaining ({remaining})
+          <span className="w-2.5 h-2.5 rounded-xs bg-slate-200 inline-block" /> Remaining ({remainingQuantity})
         </span>
       </div>
     </div>

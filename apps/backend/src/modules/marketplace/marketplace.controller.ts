@@ -34,7 +34,7 @@ export class MarketplaceController {
   publish(@Body() body: PublishListingDto, @CurrentUser() user: any) {
     // The publisher is passed through so the "new listing" broadcast can exclude
     // them instead of notifying the author about their own action.
-    return this.marketplaceService.publish('seed-central-ngo', body, user?.id || user?.userId);
+    return this.marketplaceService.publishForCurrentNgo(body, user?.id || user?.userId);
   }
 
   @UseGuards(JwtAuthGuard, RolesGuard)

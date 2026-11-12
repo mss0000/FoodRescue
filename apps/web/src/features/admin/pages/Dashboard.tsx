@@ -8,7 +8,7 @@ import { Users, FileText, AlertCircle, AlertTriangle, Eye, Pencil, Trash2, KeyRo
 import { AdminUserDetailsModal } from '../components/AdminUserDetailsModal';
 
 export default function AdminDashboard() {
-  const { user: currentUser } = useAuth();
+  const { user: currentUser, logout } = useAuth();
   const [users, setUsers] = useState<any[]>([]);
   const [auditLogs, setAuditLogs] = useState<any[]>([]);
   const [complaints, setComplaints] = useState<any[]>([]);
@@ -34,9 +34,6 @@ export default function AdminDashboard() {
     fetchAdminData();
   }, []);
 
-  // The admin panel is reachable only in non-demo mode (see the login page), so it
-  // always shows genuine database rows. There is deliberately NO demo fallback
-  // here: an administrator must never review fabricated accounts.
   const fetchAdminData = async () => {
     setLoading(true);
     setLoadError('');
@@ -74,8 +71,22 @@ export default function AdminDashboard() {
       console.error('Failed to load admin password reset requests', resetRequestsResult.reason);
     }
 
+    const failures = results.filter((result) => result.status === 'rejected');
+    const statuses = failures.map((result: any) => result.reason?.response?.status).filter(Boolean);
+    if (statuses.some((status) => status === 401 || status === 403)) {
+      logout();
+      setLoadError('Your sign-in has expired or this account no longer has administrator access. Sign in again with the administrator account.');
+      setLoading(false);
+      return;
+    }
+
     if (failedData.length > 0) {
-      setLoadError(`Could not load ${failedData.join(', ')}. Check your connection and try again.`);
+      const hasServerResponse = failures.some((result: any) => result.reason?.response);
+      setLoadError(
+        hasServerResponse
+          ? `Could not load ${failedData.join(', ')}. The server returned an error; check the backend logs and try again.`
+          : `Could not reach the backend while loading ${failedData.join(', ')}. Check that the backend is running and the web app's API URL is correct.`,
+      );
     }
     setLoading(false);
   };

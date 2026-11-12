@@ -32,7 +32,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     return saved ? JSON.parse(saved) : null;
   });
   const [token, setToken] = useState<string | null>(() => localStorage.getItem('sp_token'));
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(() => Boolean(localStorage.getItem('sp_token')));
 
   useEffect(() => {
     if (token) {
@@ -41,6 +41,39 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
       delete apiClient.defaults.headers.common['Authorization'];
     }
   }, [token]);
+
+  useEffect(() => {
+    if (!token) {
+      setLoading(false);
+      return;
+    }
+
+    let cancelled = false;
+    setLoading(true);
+    apiClient.get('/auth/me')
+      .then((response) => {
+        if (cancelled) return;
+        setUser(response.data);
+        localStorage.setItem('sp_user', JSON.stringify(response.data));
+      })
+      .catch((error) => {
+        if (cancelled) return;
+        const status = error?.response?.status;
+        if (status === 401 || status === 403) {
+          localStorage.removeItem('sp_token');
+          localStorage.removeItem('sp_user');
+          setToken(null);
+          setUser(null);
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const login = (newToken: string, newUser: AuthUser) => {
     localStorage.setItem('sp_token', newToken);
@@ -63,8 +96,13 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
       const res = await apiClient.get('/auth/me');
       setUser(res.data);
       localStorage.setItem('sp_user', JSON.stringify(res.data));
-    } catch {
-      // Keep existing user if server offline
+    } catch (error: any) {
+      const status = error?.response?.status;
+      if (status === 401 || status === 403) {
+        logout();
+      } else {
+        throw error;
+      }
     } finally {
       setLoading(false);
     }
